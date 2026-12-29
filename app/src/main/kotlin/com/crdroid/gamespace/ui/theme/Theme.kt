@@ -5,8 +5,10 @@
 
 package com.crdroid.gamespace.ui.theme
 
+import android.app.GameManager
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,8 +25,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -32,15 +35,47 @@ import androidx.compose.ui.res.painterResource
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun GameSpaceTheme(content: @Composable () -> Unit) {
+fun GameSpaceTheme(
+    gameMode: Int = GameManager.GAME_MODE_STANDARD,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
-    val colorScheme = if (isSystemInDarkTheme()) {
-        dynamicDarkColorScheme(context)
-    } else {
-        dynamicLightColorScheme(context)
-    }
-    MaterialExpressiveTheme(colorScheme = colorScheme, motionScheme = MotionScheme.expressive()) {
-        Surface(color = MaterialTheme.colorScheme.background, content = content)
+    val base = dynamicDarkColorScheme(context)
+    val target = accentForGameMode(gameMode, m3Primary = base.primary)
+    val primary by animateColorAsState(target.primary, tween(240), label = "accent_primary")
+    val glow by animateColorAsState(target.primaryGlow, tween(240), label = "accent_glow")
+    val container by animateColorAsState(target.container, tween(240), label = "accent_container")
+    val onContainer by animateColorAsState(target.onContainer, tween(240), label = "accent_on_container")
+    val edge by animateColorAsState(target.edge, tween(240), label = "accent_edge")
+
+    val accent = GameAccentColors(primary, glow, container, onContainer, edge)
+    val colorScheme = base.copy(
+        primary = primary,
+        onPrimary = Color(0xFF061018),
+        primaryContainer = container,
+        onPrimaryContainer = onContainer,
+        secondary = glow,
+        onSecondary = Color(0xFF0B0E14),
+        background = ConsolePalette.Canvas,
+        onBackground = ConsolePalette.TextPrimary,
+        surface = ConsolePalette.Surface,
+        onSurface = ConsolePalette.TextPrimary,
+        surfaceVariant = ConsolePalette.SurfaceElevated,
+        onSurfaceVariant = ConsolePalette.TextSecondary,
+        surfaceContainer = ConsolePalette.Surface,
+        surfaceContainerHigh = ConsolePalette.SurfaceElevated,
+        surfaceContainerHighest = Color(0xFF242E42),
+        surfaceBright = ConsolePalette.SurfaceElevated,
+        outline = ConsolePalette.Edge,
+        outlineVariant = ConsolePalette.EdgeSubtle,
+        error = ConsolePalette.Alert,
+        errorContainer = ConsolePalette.AlertContainer,
+    )
+
+    CompositionLocalProvider(LocalGameAccent provides accent) {
+        MaterialExpressiveTheme(colorScheme = colorScheme, motionScheme = MotionScheme.expressive()) {
+            Surface(color = ConsolePalette.Canvas, content = content)
+        }
     }
 }
 

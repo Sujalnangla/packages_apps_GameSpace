@@ -22,14 +22,11 @@ import android.os.PowerManager
 import android.os.UserHandle
 import android.provider.Settings
 import com.crdroid.gamespace.utils.GameModeUtils
-import lineageos.hardware.LiveDisplayManager
-import lineageos.health.HealthInterface
-import lineageos.providers.LineageSettings
-import vendor.lineage.health.FastChargeMode
+import com.crdroid.gamespace.utils.PlatformCompat
 import javax.inject.Inject
 
 class SystemSettings @Inject constructor(
-    context: Context,
+    private val context: Context,
     private val gameModeUtils: GameModeUtils
 ) {
 
@@ -81,51 +78,38 @@ class SystemSettings @Inject constructor(
         }
 
     var highTouchPollingRate
-        get() = LineageSettings.System.getIntForUser(
-            resolver, LineageSettings.System.HIGH_TOUCH_POLLING_RATE_ENABLE, 0,
-            UserHandle.USER_CURRENT
+        get() = PlatformCompat.getLineageSystemInt(
+            resolver, PlatformCompat.SETTING_HIGH_TOUCH_POLLING, 0
         ) == 1
         set(value) {
-            LineageSettings.System.putIntForUser(
-                resolver, LineageSettings.System.HIGH_TOUCH_POLLING_RATE_ENABLE,
-                if (value) 1 else 0, UserHandle.USER_CURRENT
+            PlatformCompat.putLineageSystemInt(
+                resolver, PlatformCompat.SETTING_HIGH_TOUCH_POLLING, if (value) 1 else 0
             )
         }
 
-    private val liveDisplay by lazy { runCatching { LiveDisplayManager.getInstance(context) }.getOrNull() }
-
     val isOutdoorModeSupported: Boolean
-        get() = runCatching {
-            liveDisplay?.config?.hasFeature(LiveDisplayManager.MODE_OUTDOOR) == true
-        }.getOrDefault(false)
+        get() = PlatformCompat.isOutdoorModeSupported(context)
 
     var autoOutdoorMode: Boolean
-        get() = runCatching { liveDisplay?.isAutomaticOutdoorModeEnabled == true }.getOrDefault(false)
-        set(value) {
-            runCatching { liveDisplay?.setAutomaticOutdoorModeEnabled(value) }
-        }
-
-    private val health by lazy { runCatching { HealthInterface.getInstance(context) }.getOrNull() }
+        get() = PlatformCompat.getAutoOutdoorMode(context)
+        set(value) = PlatformCompat.setAutoOutdoorMode(context, value)
 
     val isFastChargeSupported: Boolean
-        get() = runCatching { health?.isFastChargeSupported == true }.getOrDefault(false)
+        get() = PlatformCompat.isFastChargeSupported(context)
 
     var fastChargeMode: Int
-        get() = runCatching { health?.fastChargeMode }.getOrNull()
-            ?.takeIf { it != 0 } ?: FastChargeMode.NONE
-        set(value) {
-            runCatching { health?.setFastChargeMode(value) }
-        }
+        get() = PlatformCompat.getFastChargeMode(context)
+        set(value) = PlatformCompat.setFastChargeMode(context, value)
 
     var bypassChargeEnabled
         get() =
             Settings.System.getIntForUser(
-                resolver, "bypass_charge_enabled", 0,
+                resolver, PlatformCompat.SETTING_BYPASS_CHARGE, 0,
                 UserHandle.USER_CURRENT
             ) == 1
         set(value) {
             Settings.System.putIntForUser(
-                resolver, "bypass_charge_enabled",
+                resolver, PlatformCompat.SETTING_BYPASS_CHARGE,
                 if (value) 1 else 0, UserHandle.USER_CURRENT
             )
         }
@@ -175,27 +159,24 @@ class SystemSettings @Inject constructor(
         }
 
     var doubleTapToSleep
-        get() =
-            LineageSettings.System.getIntForUser(
-                resolver, LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE, 1,
-                UserHandle.USER_CURRENT
-            ) == 1
+        get() = PlatformCompat.getLineageSystemInt(
+            resolver, PlatformCompat.SETTING_DOUBLE_TAP_SLEEP, 1
+        ) == 1
         set(value) {
-            LineageSettings.System.putIntForUser(
-                resolver, LineageSettings.System.DOUBLE_TAP_SLEEP_GESTURE,
-                value.toInt(), UserHandle.USER_CURRENT
+            PlatformCompat.putLineageSystemInt(
+                resolver, PlatformCompat.SETTING_DOUBLE_TAP_SLEEP, value.toInt()
             )
         }
 
     var pulseBassHaptics
         get() =
             Settings.Secure.getIntForUser(
-                resolver, Settings.Secure.PULSE_BASS_HAPTICS, 0,
+                resolver, PlatformCompat.SETTING_PULSE_BASS_HAPTICS, 0,
                 UserHandle.USER_CURRENT
             )
         set(value) {
             Settings.Secure.putIntForUser(
-                resolver, Settings.Secure.PULSE_BASS_HAPTICS,
+                resolver, PlatformCompat.SETTING_PULSE_BASS_HAPTICS,
                 value, UserHandle.USER_CURRENT
             )
         }

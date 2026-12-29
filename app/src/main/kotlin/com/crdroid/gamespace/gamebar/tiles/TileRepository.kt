@@ -42,11 +42,10 @@ import com.crdroid.gamespace.data.GameOptimizationManager
 import com.crdroid.gamespace.data.GameSession
 import com.crdroid.gamespace.gamebar.RefreshRateLock
 import com.crdroid.gamespace.gamebar.ThreeFingerStateService
+import com.crdroid.gamespace.utils.PlatformCompat
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.thread
-import lineageos.hardware.LineageHardwareManager
-import vendor.lineage.powershare.IPowerShare
 
 // Same check as SystemUI's one-handed mode tile
 private const val SUPPORT_ONE_HANDED_MODE = "ro.support_one_handed_mode"
@@ -151,8 +150,9 @@ class TileRepository @Inject constructor(
     private val _tiles = mutableStateListOf<TileAction>()
     val tiles: SnapshotStateList<TileAction> get() = _tiles
 
-    private var powerShare: IPowerShare? = null
+    private var powerShare: PlatformCompat.PowerShareHandle? = null
     private val powerShareState = mutableStateOf(false)
+    val lastFreedMemoryBytes: MutableState<Long?> = mutableStateOf(null)
 
     val isBrightnessVisible: MutableState<Boolean> = mutableStateOf(appSettings.brightnessEnabled)
     val isFpsGraphVisible: MutableState<Boolean> = mutableStateOf(appSettings.fpsGraphEnabled)
@@ -234,7 +234,12 @@ class TileRepository @Inject constructor(
 
     fun boostMemory() {
         val game = ThreeFingerStateService.gamePackage
-        thread(name = "BoostMemory") { optimizationManager.boostMemory(game) }
+        thread(name = "BoostMemory") {
+            val freed = optimizationManager.boostMemory(game)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                lastFreedMemoryBytes.value = freed
+            }
+        }
     }
 
     fun updateTileSelection(selectedIds: List<String>) {
@@ -287,13 +292,8 @@ class TileRepository @Inject constructor(
     }
 
     // Same check as SystemUI's PowerShare tile: the HAL throws when missing or broken
-    private fun powerShareHal(): IPowerShare? = runCatching {
-        val hal = IPowerShare.Stub.asInterface(
-            ServiceManager.getService(IPowerShare.DESCRIPTOR + "/default")
-        ) ?: return null
-        hal.isEnabled
-        hal
-    }.getOrNull()
+    private fun powerShareHal(): PlatformCompat.PowerShareHandle? =
+        PlatformCompat.getPowerShareHandle()
 
     private fun refreshPowerShare() {
         val hal = powerShare ?: return
@@ -467,10 +467,7 @@ class TileRepository @Inject constructor(
                 context.getString(R.string.tile_usb_tether),
             ))
         }
-        if (runCatching {
-                LineageHardwareManager.getInstance(context)
-                    .isSupported(LineageHardwareManager.FEATURE_READING_ENHANCEMENT)
-            }.getOrDefault(false)) {
+        if (PlatformCompat.isReadingEnhancementSupported(context)) {
             add(platformTile(
                 Feature.READING_MODE,
                 R.drawable.ic_qs_tile_reader,
@@ -486,7 +483,7 @@ class TileRepository @Inject constructor(
                 icon = R.drawable.ic_qs_tile_powershare,
                 state = powerShareState,
                 setter = { enabled ->
-                    runCatching { hal.setEnabled(enabled) }
+                    hal.setEnabled(enabled)
                     refreshPowerShare()
                 }
             ))
@@ -502,17 +499,21 @@ class TileRepository @Inject constructor(
             context.getString(R.string.tile_cast),
             iconOffRes = R.drawable.ic_qs_tile_cast_off,
         ))
-        add(platformTile(
-            Feature.PROFILES,
-            R.drawable.ic_qs_tile_profiles,
-            context.getString(R.string.tile_profiles),
-        ))
-        add(platformTile(
-            Feature.SMART_PIXELS,
-            R.drawable.ic_qs_tile_smart_pixels,
-            context.getString(R.string.tile_smart_pixels),
-            iconOffRes = R.drawable.ic_qs_tile_smart_pixels_off,
-        ))
+        if (PlatformCompat.isProfilesSupported(context)) {
+            add(platformTile(
+                Feature.PROFILES,
+                R.drawable.ic_qs_tile_profiles,
+                context.getString(R.string.tile_profiles),
+            ))
+        }
+        if (PlatformCompat.isSmartPixelsSupported(context)) {
+            add(platformTile(
+                Feature.SMART_PIXELS,
+                R.drawable.ic_qs_tile_smart_pixels,
+                context.getString(R.string.tile_smart_pixels),
+                iconOffRes = R.drawable.ic_qs_tile_smart_pixels_off,
+            ))
+        }
         add(platformTile(
             Feature.SCREEN_RECORD,
             R.drawable.ic_qs_tile_screen_record,

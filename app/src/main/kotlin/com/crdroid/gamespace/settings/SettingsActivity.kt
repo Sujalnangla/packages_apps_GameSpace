@@ -17,13 +17,20 @@
  */
 package com.crdroid.gamespace.settings
 
+import android.app.GameManager
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.crdroid.gamespace.ui.theme.GameSpaceTheme
 import com.crdroid.gamespace.ui.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -48,10 +55,14 @@ class SettingsActivity : Hilt_SettingsActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         setContent {
-            GameSpaceTheme {
+            var focusedMode by remember { mutableIntStateOf(GameManager.GAME_MODE_STANDARD) }
+            GameSpaceTheme(gameMode = focusedMode) {
                 SettingsScreen(
                     viewModel = viewModel,
                     onBack = ::finish,
@@ -64,6 +75,7 @@ class SettingsActivity : Hilt_SettingsActivity() {
                                 .putExtra(PerAppSettingsActivity.EXTRA_PACKAGE, pkg)
                         )
                     },
+                    onFocusedModeChange = { focusedMode = it },
                 )
             }
         }

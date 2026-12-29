@@ -89,7 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import com.android.crdroid.utils.IconTinterUtils
 import com.crdroid.gamespace.R
 import com.crdroid.gamespace.ui.theme.GameSpaceIcon
 import com.crdroid.gamespace.ui.theme.GameSpaceTextButton
@@ -165,7 +164,7 @@ fun SettingsScaffold(
             )
         },
         contentWindowInsets = WindowInsets.safeDrawing,
-        content = { padding -> ProvideIconStyle { content(padding) } },
+        content = { padding -> content(padding) },
     )
 }
 
@@ -213,54 +212,24 @@ fun PreferenceGroup(title: String? = null, content: PreferenceGroupScope.() -> U
     }
 }
 
-private val IconStyleKeys = listOf(
-    "settings_icon_style",
-    "settings_icon_random_colors",
-    "settings_icon_corner_style",
-)
-
-private val LocalIconStyleVersion = compositionLocalOf { 0 }
-
-@Composable
-private fun ProvideIconStyle(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    var version by remember { mutableIntStateOf(0) }
-    DisposableEffect(context) {
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                version++
-            }
-        }
-        IconStyleKeys.forEach {
-            context.contentResolver.registerContentObserver(
-                Settings.System.getUriFor(it), false, observer, UserHandle.USER_CURRENT
-            )
-        }
-        onDispose { context.contentResolver.unregisterContentObserver(observer) }
-    }
-    CompositionLocalProvider(LocalIconStyleVersion provides version, content = content)
-}
-
-// Follows the icon style picked for Settings, keyed like a preference for stable colors
+// Crisp console monochrome icon inside a rounded tonal badge (no crDroid commonutils needed)
 @Composable
 fun PreferenceIcon(@DrawableRes icon: Int, enabled: Boolean = true, key: String? = null) {
-    val context = LocalContext.current
-    val version = LocalIconStyleVersion.current
-    val bitmap = remember(icon, key, version) {
-        AppCompatResources.getDrawable(context, icon)?.let { source ->
-            val tinted = IconTinterUtils.tintDrawable(
-                source, key ?: context.resources.getResourceEntryName(icon), context
-            ) ?: source
-            tinted.toBitmap().asImageBitmap()
-        }
-    }
+    val tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else DISABLED_ALPHA)
+    val bg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (enabled) 0.65f else DISABLED_ALPHA * 0.5f)
     Box(
         modifier = Modifier
             .size(40.dp)
-            .alpha(if (enabled) 1f else DISABLED_ALPHA),
+            .clip(CircleShape)
+            .background(bg),
         contentAlignment = Alignment.Center,
     ) {
-        if (bitmap != null) Image(bitmap = bitmap, contentDescription = null)
+        GameSpaceIcon(
+            id = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

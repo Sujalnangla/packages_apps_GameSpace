@@ -15,4 +15,10 @@
   -->
 
 <resources>
+    <!-- ROM capability gates for setting-key-only toggles (overlay via RRO as needed) -->
+    <bool name="config_supports_profiles">false</bool>
+    <bool name="config_supports_smart_pixels">false</bool>
+    <bool name="config_supports_double_tap_sleep">false</bool>
+    <bool name="config_supports_pulse_bass_haptics">false</bool>
+    <bool name="config_supports_bypass_charge">false</bool>
 </resources>

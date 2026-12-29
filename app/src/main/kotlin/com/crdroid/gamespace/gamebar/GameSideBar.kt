@@ -19,6 +19,7 @@
 package com.crdroid.gamespace.gamebar
 
 import android.annotation.SuppressLint
+import android.app.GameManager
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.PixelFormat
@@ -58,6 +59,7 @@ import com.crdroid.gamespace.gamebar.brightness.*
 import com.crdroid.gamespace.gamebar.fps.*
 import com.crdroid.gamespace.gamebar.mapper.MapperController
 import com.crdroid.gamespace.gamebar.tiles.*
+import com.crdroid.gamespace.settings.SettingsActivity
 import com.crdroid.gamespace.utils.*
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -137,7 +139,9 @@ class GameSidebar(
                         CompositionLocalProvider(
                             LocalOnBackPressedDispatcherOwner provides noOpBackDispatcherOwner,
                         ) {
-                            OverlayTheme {
+                        OverlayTheme(
+                            gameMode = gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD
+                        ) {
                             GameBarView(
                                 showFps = showFpsState.value,
                                 fpsText = fpsTextState.value,
@@ -146,6 +150,7 @@ class GameSidebar(
                                 idleAlpha = (appSettings.iconIdleAlpha / 100f).coerceAtLeast(0.05f),
                                 dockedOnLeft = dockedOnLeftState.value,
                                 mapperEnabled = BuildFlags.MAPPER_ENABLED,
+                                directPanelOpen = appSettings.directPanelOpen,
                                 onShowPanel = { handler.post { showPanel() } },
                                 onMapControls = { handler.post { enterMapperEdit() } },
                                 onToggleLock = {
@@ -348,7 +353,9 @@ class GameSidebar(
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                     setContent {
-                        OverlayTheme {
+                        OverlayTheme(
+                            gameMode = gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD
+                        ) {
                             PanelContent()
                         }
                     }
@@ -396,26 +403,28 @@ class GameSidebar(
         )
 
         val density = LocalDensity.current
-        val barTopPx = gameBarLayoutParam.y
-        val barTopDp = with(density) { barTopPx.toDp() }
+        val bounds = wm.maximumWindowMetrics.bounds
+        val isLandscape = bounds.width() > bounds.height()
+        val screenWidthDp = with(density) { bounds.width().toDp() }
+        val screenHeightDp = with(density) { safeHeight.toDp() }
         val navBottomDp = with(density) {
             context.resources.getDimensionPixelSize(
                 com.android.internal.R.dimen.navigation_bar_height
             ).toDp()
         }
-        val screenHeightDp = with(density) { safeHeight.toDp() }
-        val spaceBelow = (screenHeightDp - barTopDp - navBottomDp - 16.dp).coerceAtLeast(0.dp)
-        val spaceAbove = (barTopDp - navBottomDp - 16.dp).coerceAtLeast(0.dp)
-        val bottomAligned = spaceBelow < 240.dp && spaceAbove > spaceBelow
-        val panelMaxHeight = (if (bottomAligned) spaceAbove else spaceBelow).coerceIn(240.dp, 520.dp)
-        val alignment = when {
-            bottomAligned && circleOnLeft -> AbsoluteAlignment.BottomLeft
-            bottomAligned && !circleOnLeft -> AbsoluteAlignment.BottomRight
-            !bottomAligned && circleOnLeft -> AbsoluteAlignment.TopLeft
-            else -> AbsoluteAlignment.TopRight
+        val panelWidth = if (isLandscape) {
+            (screenWidthDp - 80.dp).coerceIn(320.dp, 420.dp)
+        } else {
+            (screenWidthDp - 24.dp).coerceIn(290.dp, 352.dp)
         }
+        val panelMaxHeight = if (isLandscape) {
+            (screenHeightDp - 22.dp - navBottomDp).coerceIn(240.dp, 348.dp)
+        } else {
+            (screenHeightDp - 96.dp - navBottomDp).coerceIn(280.dp, 500.dp)
+        }
+        val alignment = if (circleOnLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight
         val transformOriginX = if (circleOnLeft) 0f else 1f
-        val transformOriginY = if (bottomAligned) 1f else 0f
+        val transformOriginY = 0.5f
 
         Box(
             modifier = Modifier
@@ -426,15 +435,9 @@ class GameSidebar(
                 ) { if (!dismissing) requestDismissPanel() },
             contentAlignment = alignment,
         ) {
-            val edgePadding = if (bottomAligned) navBottomDp + 8.dp else barTopDp
             Box(
                 modifier = Modifier
-                    .padding(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = if (!bottomAligned) edgePadding else 0.dp,
-                        bottom = if (bottomAligned) edgePadding else 0.dp,
-                    )
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
                     .graphicsLayer {
                         translationX = slideOffset
                         alpha = panelAlpha
@@ -456,8 +459,23 @@ class GameSidebar(
                     gameModeUtils = gameModeUtils,
                     systemSettings = settings,
                     tileRepository = tileRepository,
-                    onDismiss = { if (!dismissing) requestDismissPanel() },
+                    panelWidth = panelWidth,
                     maxHeight = panelMaxHeight,
+                    isLocked = isLockedState.value,
+                    onToggleLock = { setGestureLock(!isLockedState.value) },
+                    onOpenSettings = {
+                        if (!dismissing) requestDismissPanel()
+                        handler.post {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(context, SettingsActivity::class.java).apply {
+                                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    onDismiss = { if (!dismissing) requestDismissPanel() },
                 )
             }
         }

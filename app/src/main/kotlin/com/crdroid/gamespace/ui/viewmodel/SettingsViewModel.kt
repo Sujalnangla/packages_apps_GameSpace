@@ -10,8 +10,6 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
-import android.os.Build
-import android.os.SystemProperties
 import android.os.UserHandle
 import android.os.Vibrator
 import android.provider.Settings
@@ -25,6 +23,7 @@ import com.crdroid.gamespace.data.SystemSettings
 import com.crdroid.gamespace.data.UserGame
 import com.crdroid.gamespace.gamebar.RefreshRateLock
 import com.crdroid.gamespace.utils.GameModeUtils
+import com.crdroid.gamespace.utils.PlatformCompat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -36,7 +35,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import lineageos.hardware.LineageHardwareManager
 
 data class AppEntry(
     val packageName: String,
@@ -87,19 +85,19 @@ class SettingsViewModel @Inject constructor(
     private val _bypassCharge = MutableStateFlow(systemSettings.bypassChargeEnabled)
     val bypassCharge = _bypassCharge.asStateFlow()
 
-    val bypassChargeSupported = Build.MANUFACTURER.equals("Google", ignoreCase = true) ||
-            SystemProperties.getBoolean("persist.sys.battery_bypass_supported", false)
+    val hasVibrator = context.getSystemService(Vibrator::class.java)?.hasVibrator() == true
+
+    val bypassChargeSupported = PlatformCompat.isBypassChargeSupported(context)
 
     val fastChargeSupported = systemSettings.isFastChargeSupported
 
     val outdoorModeSupported = systemSettings.isOutdoorModeSupported
 
-    val highTouchPollingSupported = runCatching {
-        LineageHardwareManager.getInstance(context)
-            .isSupported(LineageHardwareManager.FEATURE_HIGH_TOUCH_POLLING_RATE)
-    }.getOrDefault(false)
+    val highTouchPollingSupported = PlatformCompat.isHighTouchPollingSupported(context)
 
-    val hasVibrator = context.getSystemService(Vibrator::class.java)?.hasVibrator() == true
+    val doubleTapSleepSupported = PlatformCompat.isDoubleTapSleepSupported(context)
+
+    val pulseBassHapticsSupported = PlatformCompat.isPulseBassHapticsSupported(context, hasVibrator)
 
     val refreshRates: List<Int> = RefreshRateLock.availableRates(context)
 
@@ -163,6 +161,13 @@ class SettingsViewModel @Inject constructor(
     fun setBypassCharge(enabled: Boolean) {
         systemSettings.bypassChargeEnabled = enabled
         _bypassCharge.value = enabled
+    }
+
+    fun setPreferredMode(packageName: String, mode: Int) {
+        gameModeUtils.setGameModeFor(packageName, systemSettings, mode)
+        _games.value = _games.value?.map { game ->
+            if (game.packageName == packageName) game.copy(mode = mode) else game
+        }
     }
 
     fun launchGame(packageName: String) {

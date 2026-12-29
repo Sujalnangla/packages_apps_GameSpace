@@ -19,9 +19,9 @@ package com.crdroid.gamespace.data
 
 import android.content.Context
 import android.media.AudioManager
+import com.crdroid.gamespace.utils.PlatformCompat
 import com.google.gson.Gson
 import javax.inject.Inject
-import vendor.lineage.health.FastChargeMode
 
 class GameSession @Inject constructor(
     private val context: Context,
@@ -71,15 +71,15 @@ class GameSession @Inject constructor(
             saved.ringerMode = audioManager.ringerModeInternal
             audioManager.ringerModeInternal = appSettings.ringerMode
         }
-        if (appSettings.noPulseBassHaptics) {
+        if (appSettings.noPulseBassHaptics && PlatformCompat.isPulseBassHapticsSupported(context, true)) {
             saved.pulseBassHaptics = systemSettings.pulseBassHaptics
             systemSettings.pulseBassHaptics = 0
         }
-        if (appSettings.noDoubleTapToSleep) {
+        if (appSettings.noDoubleTapToSleep && PlatformCompat.isDoubleTapSleepSupported(context)) {
             saved.doubleTapToSleep = systemSettings.doubleTapToSleep
             systemSettings.doubleTapToSleep = false
         }
-        if (appSettings.highTouchPollingRate) {
+        if (appSettings.highTouchPollingRate && PlatformCompat.isHighTouchPollingSupported(context)) {
             saved.highTouchPollingRate = systemSettings.highTouchPollingRate
             systemSettings.highTouchPollingRate = true
         }
@@ -91,8 +91,8 @@ class GameSession @Inject constructor(
             val current = systemSettings.fastChargeMode
             saved.fastChargeMode = current
             systemSettings.fastChargeMode = when {
-                !appSettings.fastChargeEnabled -> FastChargeMode.NONE
-                current == FastChargeMode.NONE -> FastChargeMode.FAST_CHARGE
+                !appSettings.fastChargeEnabled -> PlatformCompat.FAST_CHARGE_NONE
+                current == PlatformCompat.FAST_CHARGE_NONE -> PlatformCompat.FAST_CHARGE_ON
                 else -> current
             }
         }

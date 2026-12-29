@@ -241,4 +241,25 @@
 
     <string name="double_tap_sleep_disabled_title">Disable double tap to sleep</string>
     <string name="double_tap_sleep_disabled_summary">Ignore double taps on the status bar while gaming</string>
+
+    <!-- Redesign strings -->
+    <string name="nav_library">Library</string>
+    <string name="nav_tuning">Tuning</string>
+    <string name="nav_overlay">Overlay</string>
+    <string name="empty_library_title">No games yet</string>
+    <string name="empty_library_summary">Add a game to unlock per-game profiles and the in-game cockpit.</string>
+    <string name="configure_game">Configure</string>
+    <string name="play_game">Play</string>
+    <string name="direct_panel_open_title">Open cockpit directly</string>
+    <string name="direct_panel_open_summary">Skip the quick pill and open the compact panel on tap</string>
+    <string name="open_gamespace_settings">GameSpace settings</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="panel_boost">Boost</string>
+    <string name="panel_aim">Aim</string>
+    <string name="panel_voice">Voice</string>
+    <string name="panel_fps">FPS</string>
+    <string name="panel_system">System</string>
+    <string name="focus_controls">Focus controls</string>
+    <string name="quick_controls">Quick controls</string>
+    <string name="heat_status_label">Heat alert at %1$d°C</string>
  </resources>

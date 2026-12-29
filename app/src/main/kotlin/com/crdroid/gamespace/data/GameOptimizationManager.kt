@@ -49,7 +49,7 @@ class GameOptimizationManager @Inject constructor(
         }
     }
 
-    fun boostMemory(exclude: String?) {
+    fun boostMemory(exclude: String?): Long {
         val freed = clearBackgroundProcesses(exclude)
         val message = if (freed > 0) {
             context.getString(R.string.game_memory_freed, Formatter.formatShortFileSize(context, freed))
@@ -59,6 +59,7 @@ class GameOptimizationManager @Inject constructor(
         Handler(Looper.getMainLooper()).post {
             Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
+        return freed
     }
 
     private fun clearBackgroundProcesses(exclude: String?): Long {

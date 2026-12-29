@@ -50,8 +50,7 @@ import android.view.WindowManager
 import com.android.internal.net.VpnConfig
 import com.android.internal.util.ScreenshotHelper
 import com.android.internal.view.RotationPolicy
-import lineageos.hardware.LineageHardwareManager
-import lineageos.providers.LineageSettings
+import com.crdroid.gamespace.utils.PlatformCompat
 
 object Feature {
     const val WIFI = "wifi"
@@ -112,8 +111,6 @@ class SystemToggles(private val context: Context) {
     private val projection = context.getSystemService(MediaProjectionManager::class.java)
     private val mediaRouter = context.getSystemService(MediaRouter::class.java)
     private val nfc: NfcAdapter? = runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull()
-    private val hardware: LineageHardwareManager? =
-        runCatching { LineageHardwareManager.getInstance(context) }.getOrNull()
     private val screenshot by lazy { ScreenshotHelper(context) }
 
     private var onChange: (() -> Unit)? = null
@@ -158,12 +155,11 @@ class SystemToggles(private val context: Context) {
             Feature.MIC_PRIVACY -> sensorBlocked(SensorPrivacyManager.Sensors.MICROPHONE)
             Feature.WORK_PROFILE -> workProfile()?.let { !users.isQuietModeEnabled(it) } == true
             Feature.USB_TETHER -> usbTethering
-            Feature.READING_MODE ->
-                hardware?.get(LineageHardwareManager.FEATURE_READING_ENHANCEMENT) == true
+            Feature.READING_MODE -> PlatformCompat.getReadingEnhancement(context)
             Feature.VPN -> vpnActive
             Feature.CAST -> castingProjection() != null || castingRoute() != null
-            Feature.PROFILES -> LineageSettings.System.getIntForUser(
-                resolver, LineageSettings.System.SYSTEM_PROFILES_ENABLED, 1, UserHandle.USER_CURRENT
+            Feature.PROFILES -> PlatformCompat.getLineageSystemInt(
+                resolver, PlatformCompat.SETTING_SYSTEM_PROFILES, 1
             ) == 1
             Feature.SCREEN_RECORD -> recording
             else -> false
@@ -213,13 +209,11 @@ class SystemToggles(private val context: Context) {
                     setSensorBlocked(SensorPrivacyManager.Sensors.MICROPHONE, !active)
                 Feature.WORK_PROFILE -> workProfile()?.let { users.requestQuietModeEnabled(active, it) }
                 Feature.USB_TETHER -> setTethering(TetheringManager.TETHERING_USB, !active)
-                Feature.READING_MODE ->
-                    hardware?.set(LineageHardwareManager.FEATURE_READING_ENHANCEMENT, !active)
+                Feature.READING_MODE -> PlatformCompat.setReadingEnhancement(context, !active)
                 Feature.VPN -> if (active) disconnectVpn()
                 Feature.CAST -> if (active) stopCasting()
-                Feature.PROFILES -> LineageSettings.System.putIntForUser(
-                    resolver, LineageSettings.System.SYSTEM_PROFILES_ENABLED,
-                    if (active) 0 else 1, UserHandle.USER_CURRENT
+                Feature.PROFILES -> PlatformCompat.putLineageSystemInt(
+                    resolver, PlatformCompat.SETTING_SYSTEM_PROFILES, if (active) 0 else 1
                 )
                 Feature.SCREEN_RECORD -> sendScreenRecord(ACTION_RECORD_TOGGLE)
             }
@@ -389,7 +383,7 @@ class SystemToggles(private val context: Context) {
         Settings.Secure.getUriFor(SETTING_REDUCE_BRIGHT),
         Settings.Secure.getUriFor(SETTING_ONE_HANDED),
         Settings.Secure.getUriFor(SETTING_SMART_PIXELS),
-        LineageSettings.System.getUriFor(LineageSettings.System.SYSTEM_PROFILES_ENABLED),
+        PlatformCompat.getLineageSystemUri(PlatformCompat.SETTING_SYSTEM_PROFILES),
     )
 
     private val settingsObserver = object : ContentObserver(handler) {

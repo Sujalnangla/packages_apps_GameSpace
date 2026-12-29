@@ -77,9 +77,9 @@ import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutS
 
 private const val PILL_WIDTH_DP = 56
 private const val PILL_BUTTON_SIZE_DP = 44
-private const val NOTCH_WIDTH_DP = 14
-private const val NOTCH_HEIGHT_DP = 36
-private const val NOTCH_CHEVRON_SIZE_DP = 10
+private const val NOTCH_WIDTH_DP = 18
+private const val NOTCH_HEIGHT_DP = 56
+private const val NOTCH_CHEVRON_SIZE_DP = 11
 private const val NOTCH_TOUCH_WIDTH_DP = 28
 private const val DRAG_THRESHOLD_DP = 12
 
@@ -92,6 +92,7 @@ fun GameBarView(
     idleAlpha: Float,
     dockedOnLeft: Boolean,
     mapperEnabled: Boolean,
+    directPanelOpen: Boolean,
     onShowPanel: () -> Unit,
     onToggleLock: () -> Unit,
     onMapControls: () -> Unit,
@@ -194,8 +195,12 @@ fun GameBarView(
                     idleAlpha = animatedPillAlpha,
                     pointerModifier = pointerModifier,
                     onTap = {
-                        state.setTargetScene(GameBarScenes.VerticalPill, scope)
-                        onExpanded()
+                        if (directPanelOpen) {
+                            onShowPanel()
+                        } else {
+                            state.setTargetScene(GameBarScenes.VerticalPill, scope)
+                            onExpanded()
+                        }
                     },
                     modifier = Modifier.element(GameBarElements.PillContent),
                 )

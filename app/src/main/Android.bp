@@ -22,8 +22,10 @@ android_app {
         "kotlinx-coroutines-android",
         "gson",
         "hilt_android",
+        // Optional on non-Lineage ROMs: PlatformCompat accesses these via reflection,
+        // so you can remove both lines below with zero Kotlin changes.
         "org.lineageos.platform.internal",
-        "com.crdroid.apps.resources",
+        "vendor.lineage.powershare-V1-java",
         "androidx.activity_activity-compose",
         "androidx.compose.animation_animation",
         "androidx.compose.animation_animation-core",
@@ -34,8 +36,6 @@ android_app {
         "kotlinx-coroutines-core",
         "androidx.lifecycle_lifecycle-runtime-ktx",
         "PlatformComposeSceneTransitionLayout",
-        "commonutils",
-        "vendor.lineage.powershare-V1-java",
     ],
 
     kotlincflags: [

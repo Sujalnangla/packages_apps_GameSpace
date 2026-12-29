@@ -80,7 +80,7 @@ class AppSettings @Inject constructor(private val context: Context) {
         set(value) = db.edit().putBoolean(KEY_BRIGHTNESS_ENABLED, value).apply()
 
     var fpsGraphEnabled: Boolean
-        get() = db.getBoolean(KEY_FPS_GRAPH_ENABLED, true)
+        get() = db.getBoolean(KEY_FPS_GRAPH_ENABLED, false)
         set(value) = db.edit().putBoolean(KEY_FPS_GRAPH_ENABLED, value).apply()
 
     var musicControlsEnabled: Boolean
@@ -182,6 +182,10 @@ class AppSettings @Inject constructor(private val context: Context) {
         get() = db.getBoolean(KEY_PULSE_BASS_DISABLE, true)
         set(it) = db.edit().putBoolean(KEY_PULSE_BASS_DISABLE, it).apply()
 
+    var directPanelOpen: Boolean
+        get() = db.getBoolean(KEY_DIRECT_PANEL_OPEN, true)
+        set(value) = db.edit().putBoolean(KEY_DIRECT_PANEL_OPEN, value).apply()
+
     var refreshRateLock: Int
         get() = db.getString(KEY_REFRESH_RATE_LOCK, "0")?.toIntOrNull() ?: 0
         set(value) = db.edit().putString(KEY_REFRESH_RATE_LOCK, value.toString()).apply()
@@ -219,6 +223,7 @@ class AppSettings @Inject constructor(private val context: Context) {
         const val KEY_QUICK_START_APPS = "quick_start_apps"
         const val KEY_CALL_OVERLAY_ENABLED = "call_overlay_enabled"
         const val KEY_OVERLAY_STYLE = "gamespace_overlay_style"
+        const val KEY_DIRECT_PANEL_OPEN = "gamespace_direct_panel_open"
         const val KEY_ICON_IDLE_ALPHA = "gamespace_icon_idle_alpha"
         const val KEY_AUTO_DND = "gamespace_auto_dnd"
         const val KEY_PULSE_BASS_DISABLE = "gamespace_pulse_bass_haptics_disabled"
