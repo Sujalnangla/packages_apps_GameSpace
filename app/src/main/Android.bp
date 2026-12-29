@@ -13,6 +13,10 @@ android_app {
         "kotlin/**/*.kt",
     ],
     static_libs: [
+        "ax_compose",
+        "ax_blur",
+        "ax_kt",
+        "accompanist-drawablepainter",
         "androidx.core_core-ktx",
         "androidx.appcompat_appcompat",
         "androidx.preference_preference",
@@ -33,6 +37,7 @@ android_app {
         "androidx.compose.material3_material3",
         "androidx.compose.runtime_runtime",
         "androidx.compose.ui_ui",
+        "androidx.graphics_graphics-shapes",
         "kotlinx-coroutines-core",
         "androidx.lifecycle_lifecycle-runtime-ktx",
         "PlatformComposeSceneTransitionLayout",

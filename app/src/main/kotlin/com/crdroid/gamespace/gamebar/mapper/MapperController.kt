@@ -13,8 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.crdroid.gamespace.gamebar.mapper
 
 import android.content.Context
@@ -24,16 +22,13 @@ import android.hardware.input.InputManager
 import android.os.Handler
 import android.view.KeyEvent
 import android.view.WindowManager
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.crdroid.gamespace.utils.repeatWhenAttached
+import com.android.axion.compose.lifecycle.repeatWhenAttached
+import com.crdroid.gamespace.gamebar.OverlayTheme
 import com.google.gson.Gson
 
 data class KeyCaptureEvent(val pointId: Int, val keyCode: Int)
@@ -98,10 +93,7 @@ class MapperController(
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                     setContent {
-                        MaterialExpressiveTheme(
-                            colorScheme = dynamicDarkColorScheme(context),
-                            motionScheme = MotionScheme.expressive(),
-                        ) {
+                        OverlayTheme {
                             TapPointOverlay(
                                 mappings = mappings,
                                 keyCaptureEvent = keyCaptureEvent.value,

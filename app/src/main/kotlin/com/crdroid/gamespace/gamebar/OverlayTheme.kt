@@ -1,135 +1,192 @@
 /*
  * SPDX-FileCopyrightText: crDroid Android Project
+ * SPDX-FileCopyrightText: AxionOS Project
  * SPDX-License-Identifier: Apache-2.0
  */
+
 package com.crdroid.gamespace.gamebar
 
-import android.app.GameManager
 import android.content.Context
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import android.content.SharedPreferences
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
+import com.android.axion.blur.AxBlurSurfaceDefaults
+import com.android.axion.blur.axBlurBackground
+import com.android.axion.blur.rememberAxBlurEnabled
+import com.android.axion.compose.theme.rememberAxionTypography
 import com.crdroid.gamespace.data.AppSettings
-import com.crdroid.gamespace.ui.theme.ConsolePalette
-import com.crdroid.gamespace.ui.theme.GameAccentColors
-import com.crdroid.gamespace.ui.theme.LocalGameAccent
-import com.crdroid.gamespace.ui.theme.accentForGameMode
+
+enum class OverlayStyle { DEFAULT, GLASS, TINTED }
 
 @Immutable
-data class OverlayColors(
-    val panel: Color,
-    val surfaceEffect1: Color,
-    val surfaceEffect2: Color,
-    val edge: Color,
+data class OverlaySurfaceTokens(
+    val style: OverlayStyle,
+    val useBlur: Boolean,
+    val panelContainer: Color,
+    val panelBlurTint: Color,
+    val cardContainer: Color,
+    val controlContainer: Color,
+    val borderColor: Color,
 )
 
-val LocalOverlayColors = staticCompositionLocalOf {
-    OverlayColors(
-        panel = Color(0x660B101A),
-        surfaceEffect1 = Color(0x4D192233),
-        surfaceEffect2 = Color(0x28FFFFFF),
-        edge = Color(0x42FFFFFF),
+val LocalOverlayTokens = staticCompositionLocalOf {
+    OverlaySurfaceTokens(
+        style = OverlayStyle.DEFAULT,
+        useBlur = false,
+        panelContainer = Color.Unspecified,
+        panelBlurTint = Color.Unspecified,
+        cardContainer = Color.Unspecified,
+        controlContainer = Color.Unspecified,
+        borderColor = Color.Unspecified,
     )
 }
 
-private enum class OverlayStyle { DEFAULT, GLASS, TINTED }
+private fun readOverlayStyle(context: Context): OverlayStyle {
+    val raw = PreferenceManager.getDefaultSharedPreferences(context)
+        .getString(AppSettings.KEY_OVERLAY_STYLE, "0")
+        ?.toIntOrNull() ?: 0
+    return OverlayStyle.entries.getOrElse(raw) { OverlayStyle.DEFAULT }
+}
 
-fun overlayColors(context: Context, accent: GameAccentColors): OverlayColors {
-    val style = OverlayStyle.entries.getOrElse(
-        PreferenceManager.getDefaultSharedPreferences(context)
-            .getString(AppSettings.KEY_OVERLAY_STYLE, "1")?.toIntOrNull() ?: 1
-    ) { OverlayStyle.GLASS }
+/**
+ * Material 3 Expressive theme for WindowManager overlays.
+ * Uses Axion SDK typography, dynamic light/dark color scheme, expressive motion scheme,
+ * and optional [com.android.axion.blur] backdrop blur without wrapping in an opaque root Surface.
+ */
+@Composable
+fun OverlayTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val colorScheme = if (darkTheme) {
+        dynamicDarkColorScheme(context)
+    } else {
+        dynamicLightColorScheme(context)
+    }
+    val typography = rememberAxionTypography()
+    val systemBlurEnabled = rememberAxBlurEnabled()
 
-    return when (style) {
-        // Default: translucent dark glass (~40% panel, ~30% cards)
-        OverlayStyle.DEFAULT -> OverlayColors(
-            panel = Color(0x660B101A),
-            surfaceEffect1 = Color(0x4D192233),
-            surfaceEffect2 = Color(0x28FFFFFF),
-            edge = Color(0x42FFFFFF),
-        )
-        // Glass: ultra-clear HUD (~24% panel) so the live game shines through
-        OverlayStyle.GLASS -> OverlayColors(
-            panel = Color(0x3D080D16),
-            surfaceEffect1 = Color(0x38151E2E),
-            surfaceEffect2 = Color(0x24FFFFFF),
-            edge = accent.primary.copy(alpha = 0.45f),
-        )
-        // Tinted: mode-reactive translucent glass (~56% panel)
-        OverlayStyle.TINTED -> OverlayColors(
-            panel = Color(
-                red = 0.05f + accent.primary.red * 0.14f,
-                green = 0.07f + accent.primary.green * 0.14f,
-                blue = 0.12f + accent.primary.blue * 0.14f,
-                alpha = 0.56f,
-            ),
-            surfaceEffect1 = Color(
-                red = 0.09f + accent.primary.red * 0.16f,
-                green = 0.12f + accent.primary.green * 0.16f,
-                blue = 0.18f + accent.primary.blue * 0.16f,
-                alpha = 0.42f,
-            ),
-            surfaceEffect2 = accent.primary.copy(alpha = 0.18f),
-            edge = accent.primary.copy(alpha = 0.58f),
+    var style by remember(context) { mutableStateOf(readOverlayStyle(context)) }
+    DisposableEffect(context) {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == AppSettings.KEY_OVERLAY_STYLE) {
+                style = readOverlayStyle(context)
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        typography = typography,
+        motionScheme = MotionScheme.expressive(),
+    ) {
+        val scheme = MaterialTheme.colorScheme
+        val tokens = when (style) {
+            OverlayStyle.DEFAULT -> OverlaySurfaceTokens(
+                style = style,
+                useBlur = false,
+                panelContainer = scheme.surfaceContainer.copy(alpha = 0.94f),
+                panelBlurTint = scheme.surfaceContainer.copy(alpha = 0.80f),
+                cardContainer = scheme.surfaceContainerHigh,
+                controlContainer = scheme.surfaceContainerHighest,
+                borderColor = scheme.outlineVariant.copy(alpha = 0.55f),
+            )
+            OverlayStyle.GLASS -> OverlaySurfaceTokens(
+                style = style,
+                useBlur = systemBlurEnabled,
+                panelContainer = AxBlurSurfaceDefaults.surfaceColor(alpha = 0.82f),
+                panelBlurTint = AxBlurSurfaceDefaults.tintColor(),
+                cardContainer = scheme.surfaceContainerHigh.copy(alpha = 0.68f),
+                controlContainer = scheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                borderColor = scheme.outlineVariant.copy(alpha = 0.65f),
+            )
+            OverlayStyle.TINTED -> OverlaySurfaceTokens(
+                style = style,
+                useBlur = systemBlurEnabled,
+                panelContainer = scheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                panelBlurTint = AxBlurSurfaceDefaults.tintColor(scheme.primaryContainer),
+                cardContainer = scheme.surfaceContainerLowest.copy(alpha = 0.55f),
+                controlContainer = scheme.secondaryContainer.copy(alpha = 0.55f),
+                borderColor = scheme.primary.copy(alpha = 0.36f),
+            )
+        }
+
+        CompositionLocalProvider(
+            LocalContentColor provides scheme.onSurface,
+            LocalOverlayTokens provides tokens,
+            content = content,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Overlay container that applies real Axion backdrop blur (`ax_blur`) for Glass/Tinted styles
+ * and cleanly falls back to a Material 3 Expressive tonal [Surface] otherwise.
+ */
 @Composable
-fun OverlayTheme(
-    gameMode: Int = GameManager.GAME_MODE_STANDARD,
-    content: @Composable () -> Unit,
+fun OverlaySurface(
+    shape: Shape,
+    cornerRadius: Dp,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
 ) {
-    val context = LocalContext.current
-    val target = accentForGameMode(gameMode)
-    val primary by animateColorAsState(target.primary, tween(220), label = "overlay_accent")
-    val glow by animateColorAsState(target.primaryGlow, tween(220), label = "overlay_glow")
-    val container by animateColorAsState(target.container, tween(220), label = "overlay_container")
-    val onContainer by animateColorAsState(target.onContainer, tween(220), label = "overlay_on_container")
-    val edge by animateColorAsState(target.edge, tween(220), label = "overlay_edge")
-    val accent = GameAccentColors(primary, glow, container, onContainer, edge)
-    val overlayColors = remember(context, accent) { overlayColors(context, accent) }
-
-    val colorScheme = darkColorScheme(
-        primary = primary,
-        onPrimary = Color(0xFF061018),
-        primaryContainer = container,
-        onPrimaryContainer = onContainer,
-        secondary = glow,
-        onSecondary = Color(0xFF0B0E14),
-        secondaryContainer = ConsolePalette.SurfaceElevated,
-        onSecondaryContainer = ConsolePalette.TextPrimary,
-        background = Color.Transparent,
-        onBackground = ConsolePalette.TextPrimary,
-        surface = ConsolePalette.Surface,
-        onSurface = ConsolePalette.TextPrimary,
-        surfaceVariant = ConsolePalette.SurfaceElevated,
-        onSurfaceVariant = ConsolePalette.TextSecondary,
-        outline = ConsolePalette.Edge,
-        outlineVariant = ConsolePalette.EdgeSubtle,
-        error = ConsolePalette.Alert,
-        errorContainer = ConsolePalette.AlertContainer,
-    )
-
-    // Intentionally does NOT wrap content in an opaque Surface so WindowManager overlays stay transparent
-    MaterialExpressiveTheme(colorScheme = colorScheme, motionScheme = MotionScheme.expressive()) {
-        CompositionLocalProvider(
-            LocalGameAccent provides accent,
-            LocalOverlayColors provides overlayColors,
+    val tokens = LocalOverlayTokens.current
+    if (tokens.useBlur) {
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .axBlurBackground(
+                    enabled = true,
+                    fallbackColor = tokens.panelContainer,
+                    tintColor = tokens.panelBlurTint,
+                    cornerRadius = cornerRadius,
+                )
+                .border(BorderStroke(1.dp, tokens.borderColor), shape),
+            contentAlignment = contentAlignment,
             content = content,
         )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = tokens.panelContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, tokens.borderColor),
+        ) {
+            Box(contentAlignment = contentAlignment, content = content)
+        }
     }
 }

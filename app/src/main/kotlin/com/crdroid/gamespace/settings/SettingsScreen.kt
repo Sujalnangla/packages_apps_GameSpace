@@ -1,30 +1,30 @@
 /*
  * SPDX-FileCopyrightText: crDroid Android Project
+ * SPDX-FileCopyrightText: AxionOS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package com.crdroid.gamespace.settings
 
-import android.app.GameManager
 import android.content.SharedPreferences
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,26 +33,41 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -60,49 +75,51 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
+import com.android.axion.compose.scaffold.ExpressiveBackButton
+import com.android.axion.compose.sheet.BottomSheetDialog
 import com.crdroid.gamespace.R
 import com.crdroid.gamespace.data.AppSettings
 import com.crdroid.gamespace.data.rememberMemoryInfo
-import com.crdroid.gamespace.gamebar.panel.CircularModeRow
+import com.crdroid.gamespace.gamebar.panel.GameMode
 import com.crdroid.gamespace.gamebar.panel.fromSystemGameMode
 import com.crdroid.gamespace.gamebar.panel.rememberBatteryInfo
 import com.crdroid.gamespace.gamebar.panel.toSystemGameMode
 import com.crdroid.gamespace.ui.preferences.AppIcon
 import com.crdroid.gamespace.ui.preferences.ClickablePreference
-import com.crdroid.gamespace.ui.preferences.DialogOptionRow
 import com.crdroid.gamespace.ui.preferences.ListPreference
 import com.crdroid.gamespace.ui.preferences.PreferenceGroup
 import com.crdroid.gamespace.ui.preferences.SliderPreference
 import com.crdroid.gamespace.ui.preferences.SwitchPreference
-import com.crdroid.gamespace.ui.theme.ConsolePalette
 import com.crdroid.gamespace.ui.theme.GameSpaceIcon
 import com.crdroid.gamespace.ui.theme.GameSpaceTextButton
-import com.crdroid.gamespace.ui.theme.LocalGameAccent
-import com.crdroid.gamespace.ui.theme.accentForGameMode
+import com.crdroid.gamespace.ui.theme.gameModeColors
 import com.crdroid.gamespace.ui.theme.tabularTextStyle
 import com.crdroid.gamespace.ui.viewmodel.AppEntry
 import com.crdroid.gamespace.ui.viewmodel.RegisteredGame
 import com.crdroid.gamespace.ui.viewmodel.SettingsViewModel
 import com.crdroid.gamespace.utils.GameModeUtils.Companion.describeGameMode
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private enum class LauncherTab(val labelRes: Int, val iconRes: Int) {
     Library(R.string.nav_library, R.drawable.ic_sports_esports),
@@ -116,12 +133,11 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onAddGame: () -> Unit,
     onConfigureGame: (String) -> Unit,
-    onFocusedModeChange: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     val config = LocalConfiguration.current
-    val isWideLandscape = config.screenWidthDp >= 560 && config.screenWidthDp > config.screenHeightDp
+    val isWideLandscape = config.screenWidthDp >= 600 && config.screenWidthDp > config.screenHeightDp
     val games by viewModel.games.collectAsState()
     var activeTab by rememberSaveable { mutableStateOf(LauncherTab.Library) }
     var focusedPackage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -130,194 +146,241 @@ fun SettingsScreen(
         val list = games ?: return@remember null
         list.firstOrNull { it.packageName == focusedPackage } ?: list.firstOrNull()
     }
-    focusedGame?.let { onFocusedModeChange(it.mode) }
 
-    val accent = LocalGameAccent.current
-    val backdropColor by animateColorAsState(
-        focusedGame?.color?.let(::Color) ?: accent.primary,
-        tween(320),
-        label = "launcher_backdrop",
-    )
     val battery = rememberBatteryInfo()
     val memory = rememberMemoryInfo(2500L)
+    val telemetrySummary = remember(battery, memory) {
+        buildList {
+            if (battery.level >= 0) add("${battery.level}%")
+            if (battery.temperatureC > 0f) add("${battery.temperatureC.roundToInt()}°C")
+            add(memory.formatGb())
+        }.joinToString(" · ")
+    }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    0f to backdropColor.copy(alpha = if (activeTab == LauncherTab.Library) 0.24f else 0.10f),
-                    0.55f to ConsolePalette.Canvas,
-                    1f to ConsolePalette.Canvas,
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    val railState = rememberWideNavigationRailState(WideNavigationRailValue.Collapsed)
+    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+    val scope = rememberCoroutineScope()
+
+    val tabContent: @Composable (Modifier) -> Unit = { contentModifier ->
+        AnimatedContent(
+            targetState = activeTab,
+            modifier = contentModifier,
+            transitionSpec = {
+                fadeIn(motion.defaultEffectsSpec()).togetherWith(fadeOut(motion.fastEffectsSpec()))
+            },
+            label = "launcher_tab",
+        ) { tab ->
+            when (tab) {
+                LauncherTab.Library -> LibraryHubTab(
+                    games = games,
+                    focusedGame = focusedGame,
+                    isWideLandscape = isWideLandscape,
+                    onFocusGame = { focusedPackage = it.packageName },
+                    onAddGame = onAddGame,
+                    onConfigureGame = onConfigureGame,
+                    onLaunchGame = viewModel::launchGame,
+                    onModeChange = { pkg, mode -> viewModel.setPreferredMode(pkg, mode) },
                 )
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            // Top HUD bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = if (isWideLandscape) 8.dp else 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(accent.container)
-                        .border(0.8.dp, accent.edge, CircleShape)
-                        .clickable(onClick = onBack),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GameSpaceIcon(
-                        R.drawable.ic_arrow_back,
-                        contentDescription = stringResource(R.string.generic_back),
-                        tint = accent.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.settings_title).uppercase(),
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.4.sp,
-                    ),
-                    color = ConsolePalette.TextPrimary,
-                    maxLines = 1,
+                LauncherTab.Tuning -> TwoColumnSettings(
+                    isWide = isWideLandscape,
+                    first = { OptimizationSettings(viewModel) },
+                    second = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            InGameSettings(viewModel, prefs)
+                            CallSettings(prefs)
+                        }
+                    },
                 )
-                if (isWideLandscape) {
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(ConsolePalette.Surface.copy(alpha = 0.72f))
-                            .border(0.7.dp, ConsolePalette.EdgeSubtle, CircleShape)
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        LauncherTab.entries.forEach { tab ->
-                            val selected = tab == activeTab
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (selected) accent.primary else Color.Transparent)
-                                    .clickable { activeTab = tab }
-                                    .padding(horizontal = 13.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    ),
-                                    color = if (selected) Color(0xFF061018) else ConsolePalette.TextSecondary,
+                LauncherTab.Overlay -> TwoColumnSettings(
+                    isWide = isWideLandscape,
+                    first = { OverlaySettings(viewModel, prefs) },
+                    second = {
+                        val autoDetect by viewModel.autoGameDetect.collectAsState()
+                        PreferenceGroup(title = stringResource(R.string.game_list_title)) {
+                            item {
+                                SwitchPreference(
+                                    title = stringResource(R.string.auto_game_detect_title),
+                                    summary = stringResource(R.string.auto_game_detect_summary),
+                                    icon = R.drawable.ic_auto_awesome,
+                                    checked = autoDetect,
+                                    onCheckedChange = viewModel::setAutoGameDetect,
                                 )
                             }
                         }
+                    },
+                )
+            }
+        }
+    }
+
+    if (isWideLandscape) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scheme.surfaceContainer),
+        ) {
+            WideNavigationRail(
+                state = railState,
+                header = {
+                    FilledTonalIconButton(
+                        onClick = {
+                            scope.launch {
+                                if (railExpanded) railState.collapse() else railState.expand()
+                            }
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.padding(start = 12.dp),
+                    ) {
+                        GameSpaceIcon(
+                            id = if (railExpanded) R.drawable.ic_arrow_left else R.drawable.ic_arrow_right,
+                            contentDescription = stringResource(R.string.cd_toggle_nav_rail),
+                        )
                     }
-                }
-                Spacer(Modifier.weight(1f))
-                if (battery.level >= 0) {
-                    HudStatChip("${battery.level}%")
-                }
-                if (battery.temperatureC > 0f) {
-                    HudStatChip("${battery.temperatureC.roundToInt()}°C")
-                }
-                if (isWideLandscape) {
-                    HudStatChip(memory.formatGb())
+                },
+            ) {
+                LauncherTab.entries.forEach { tab ->
+                    WideNavigationRailItem(
+                        selected = tab == activeTab,
+                        onClick = { activeTab = tab },
+                        icon = { GameSpaceIcon(tab.iconRes, contentDescription = null) },
+                        label = { Text(stringResource(tab.labelRes)) },
+                        railExpanded = railExpanded,
+                    )
                 }
             }
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                AnimatedContent(
-                    targetState = activeTab,
-                    transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) },
-                    label = "launcher_content",
-                ) { tab ->
-                    when (tab) {
-                        LauncherTab.Library -> LibraryHubTab(
-                            games = games,
-                            focusedGame = focusedGame,
-                            isWideLandscape = isWideLandscape,
-                            onFocusGame = { focusedPackage = it.packageName },
-                            onAddGame = onAddGame,
-                            onConfigureGame = onConfigureGame,
-                            onLaunchGame = viewModel::launchGame,
-                            onModeChange = { pkg, mode ->
-                                viewModel.setPreferredMode(pkg, mode)
-                                onFocusedModeChange(mode)
-                            },
-                        )
-                        LauncherTab.Tuning -> TwoColumnSettings(
-                            isWide = isWideLandscape,
-                            first = { OptimizationSettings(viewModel) },
-                            second = {
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    InGameSettings(viewModel, prefs)
-                                    CallSettings(prefs)
-                                }
-                            },
-                        )
-                        LauncherTab.Overlay -> TwoColumnSettings(
-                            isWide = isWideLandscape,
-                            first = { OverlaySettings(viewModel, prefs) },
-                            second = {
-                                val autoDetect by viewModel.autoGameDetect.collectAsState()
-                                PreferenceGroup(title = stringResource(R.string.game_list_title)) {
-                                    item {
-                                        SwitchPreference(
-                                            title = stringResource(R.string.auto_game_detect_title),
-                                            summary = stringResource(R.string.auto_game_detect_summary),
-                                            icon = R.drawable.ic_auto_awesome,
-                                            checked = autoDetect,
-                                            onCheckedChange = viewModel::setAutoGameDetect,
-                                        )
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
+            Scaffold(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                containerColor = scheme.surfaceContainer,
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = stringResource(R.string.settings_title),
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        navigationIcon = {
+                            ExpressiveBackButton(
+                                onClick = onBack,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        },
+                        actions = {
+                            TelemetryPillRow(
+                                batteryLevel = battery.level,
+                                temperatureC = battery.temperatureC,
+                                memoryText = memory.formatGb(),
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = scheme.surfaceContainer,
+                            scrolledContainerColor = scheme.surfaceContainer,
+                        ),
+                    )
+                },
+                contentWindowInsets = WindowInsets.safeDrawing,
+            ) { innerPadding ->
+                tabContent(Modifier.fillMaxSize().padding(innerPadding))
             }
-
-            if (!isWideLandscape) {
-                NavigationBar(containerColor = ConsolePalette.Surface) {
+        }
+    } else {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection),
+            containerColor = scheme.surfaceContainer,
+            topBar = {
+                MediumFlexibleTopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.settings_title),
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    subtitle = {
+                        Text(
+                            text = telemetrySummary,
+                            style = tabularTextStyle(MaterialTheme.typography.labelMedium),
+                            color = scheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    },
+                    navigationIcon = {
+                        ExpressiveBackButton(
+                            onClick = onBack,
+                            modifier = Modifier.padding(start = 12.dp),
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = scheme.surfaceContainer,
+                        scrolledContainerColor = scheme.surfaceContainer,
+                    ),
+                    scrollBehavior = scrollBehavior,
+                )
+            },
+            bottomBar = {
+                ShortNavigationBar(containerColor = scheme.surfaceContainerLow) {
                     LauncherTab.entries.forEach { tab ->
-                        NavigationBarItem(
+                        ShortNavigationBarItem(
                             selected = tab == activeTab,
                             onClick = { activeTab = tab },
                             icon = { GameSpaceIcon(tab.iconRes, contentDescription = null) },
                             label = { Text(stringResource(tab.labelRes)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = accent.primary,
-                                selectedTextColor = accent.primary,
-                                indicatorColor = accent.container,
-                                unselectedIconColor = ConsolePalette.TextSecondary,
-                                unselectedTextColor = ConsolePalette.TextSecondary,
-                            ),
                         )
                     }
                 }
-            }
+            },
+            contentWindowInsets = WindowInsets.safeDrawing,
+        ) { innerPadding ->
+            tabContent(Modifier.fillMaxSize().padding(innerPadding))
         }
     }
 }
 
 @Composable
-private fun HudStatChip(text: String) {
-    Text(
-        text = text,
-        style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-        color = ConsolePalette.TextSecondary,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(ConsolePalette.Surface.copy(alpha = 0.72f))
-            .border(0.6.dp, ConsolePalette.EdgeSubtle, CircleShape)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
-        maxLines = 1,
-    )
+private fun TelemetryPillRow(
+    batteryLevel: Int,
+    temperatureC: Float,
+    memoryText: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (batteryLevel >= 0) TelemetryChip("$batteryLevel%")
+        if (temperatureC > 0f) TelemetryChip("${temperatureC.roundToInt()}°C")
+        TelemetryChip(memoryText)
+    }
 }
 
+@Composable
+private fun TelemetryChip(text: String) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Text(
+            text = text,
+            style = tabularTextStyle(MaterialTheme.typography.labelMedium),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryHubTab(
     games: List<RegisteredGame>?,
@@ -329,43 +392,59 @@ private fun LibraryHubTab(
     onLaunchGame: (String) -> Unit,
     onModeChange: (String, Int) -> Unit,
 ) {
-    val accent = LocalGameAccent.current
     val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
 
     if (games != null && games.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(ConsolePalette.SurfaceElevated)
-                        .border(0.8.dp, ConsolePalette.Edge, RoundedCornerShape(20.dp)),
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(MaterialShapes.Clover4Leaf.toShape())
+                        .background(scheme.tertiaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    GameSpaceIcon(R.drawable.ic_sports_esports, null, tint = accent.primary, modifier = Modifier.size(32.dp))
+                    GameSpaceIcon(
+                        R.drawable.ic_sports_esports,
+                        contentDescription = null,
+                        tint = scheme.onTertiaryContainer,
+                        modifier = Modifier.size(40.dp),
+                    )
                 }
                 Text(
-                    stringResource(R.string.empty_library_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = ConsolePalette.TextPrimary,
+                    text = stringResource(R.string.empty_library_title),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    color = scheme.onSurface,
+                    textAlign = TextAlign.Center,
                 )
                 Text(
-                    stringResource(R.string.empty_library_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ConsolePalette.TextSecondary,
+                    text = stringResource(R.string.empty_library_summary),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
+                Spacer(Modifier.height(4.dp))
+                val ctaHeight = ButtonDefaults.MediumContainerHeight
                 Button(
                     onClick = onAddGame,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = Color(0xFF061018)),
+                    modifier = Modifier.heightIn(ctaHeight),
+                    shapes = ButtonDefaults.shapesFor(ctaHeight),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight, hasStartIcon = true),
                 ) {
-                    GameSpaceIcon(R.drawable.ic_add, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.add_game), fontWeight = FontWeight.Bold)
+                    GameSpaceIcon(
+                        R.drawable.ic_add,
+                        contentDescription = null,
+                        modifier = Modifier.size(ButtonDefaults.iconSizeFor(ctaHeight)),
+                    )
+                    Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ctaHeight)))
+                    Text(
+                        text = stringResource(R.string.add_game),
+                        style = ButtonDefaults.textStyleFor(ctaHeight),
+                    )
                 }
             }
         }
@@ -375,11 +454,10 @@ private fun LibraryHubTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = if (isWideLandscape) 6.dp else 10.dp),
-        verticalArrangement = if (isWideLandscape) Arrangement.SpaceBetween else Arrangement.spacedBy(14.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (isWideLandscape) Spacer(Modifier.height(2.dp))
-
         GameCarousel(
             games = games,
             focusedPackage = focusedGame?.packageName,
@@ -391,137 +469,260 @@ private fun LibraryHubTab(
         )
 
         if (focusedGame != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (isWideLandscape) 8.dp else 0.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(ConsolePalette.Surface.copy(alpha = 0.85f))
-                    .border(0.8.dp, ConsolePalette.Edge, RoundedCornerShape(24.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            ) {
-                if (isWideLandscape) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                focusedGame.label,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = ConsolePalette.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            FocusedGameSpotlightCard(
+                game = focusedGame,
+                isWideLandscape = isWideLandscape,
+                onConfigure = { onConfigureGame(focusedGame.packageName) },
+                onLaunch = { onLaunchGame(focusedGame.packageName) },
+                onModeChange = { mode -> onModeChange(focusedGame.packageName, mode) },
+            )
+        }
+
+        if (!isWideLandscape && games != null && games.size > 2) {
+            Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                Text(
+                    text = stringResource(R.string.game_list_title),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = scheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                )
+                games.forEachIndexed { index, game ->
+                    val selected = game.packageName == focusedGame?.packageName
+                    val modeColors = gameModeColors(game.mode)
+                    SegmentedListItem(
+                        selected = selected,
+                        onClick = { onFocusGame(game) },
+                        shapes = ListItemDefaults.segmentedShapes(index = index, count = games.size),
+                        leadingContent = {
+                            Image(
+                                bitmap = game.icon,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(40.dp).clip(MaterialTheme.shapes.medium),
                             )
+                        },
+                        supportingContent = {
                             Text(
-                                context.describeGameMode(focusedGame.mode),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent.primary,
+                                text = context.describeGameMode(game.mode),
+                                color = if (selected) modeColors.onContainer else modeColors.accent,
                             )
-                        }
-                        CircularModeRow(fromSystemGameMode(focusedGame.mode)) { mode ->
-                            onModeChange(focusedGame.packageName, mode.toSystemGameMode())
-                        }
-                        FilledTonalButton(
-                            onClick = { onConfigureGame(focusedGame.packageName) },
-                            shape = CircleShape,
-                        ) {
-                            GameSpaceIcon(R.drawable.ic_settings, null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.configure_game))
-                        }
-                        if (focusedGame.launchable) {
-                            Button(
-                                onClick = { onLaunchGame(focusedGame.packageName) },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = Color(0xFF061018)),
+                        },
+                        trailingContent = {
+                            FilledTonalIconButton(
+                                onClick = { onConfigureGame(game.packageName) },
+                                shapes = IconButtonDefaults.shapes(),
                             ) {
-                                GameSpaceIcon(R.drawable.ic_play_arrow, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(stringResource(R.string.play_game).uppercase(), fontWeight = FontWeight.ExtraBold)
+                                GameSpaceIcon(
+                                    R.drawable.ic_settings,
+                                    contentDescription = stringResource(R.string.configure_game),
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
+                        },
+                    ) {
+                        Text(
+                            text = game.label,
+                            style = if (selected) {
+                                MaterialTheme.typography.titleMediumEmphasized
+                            } else {
+                                MaterialTheme.typography.titleMedium
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FocusedGameSpotlightCard(
+    game: RegisteredGame,
+    isWideLandscape: Boolean,
+    onConfigure: () -> Unit,
+    onLaunch: () -> Unit,
+    onModeChange: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val modeColors = gameModeColors(game.mode)
+    val selectedMode = fromSystemGameMode(game.mode)
+    val ctaHeight = ButtonDefaults.MediumContainerHeight
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
+        color = scheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = game.label,
+                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        color = scheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = context.describeGameMode(game.mode),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = modeColors.accent,
+                    )
+                }
+                if (isWideLandscape) {
+                    FilledTonalButton(
+                        onClick = onConfigure,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        GameSpaceIcon(R.drawable.ic_settings, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.configure_game))
+                    }
+                    if (game.launchable) {
+                        Button(
+                            onClick = onLaunch,
+                            modifier = Modifier.heightIn(ctaHeight),
+                            shapes = ButtonDefaults.shapesFor(ctaHeight),
+                            contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight, hasStartIcon = true),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = modeColors.accent,
+                                contentColor = modeColors.onAccent,
+                            ),
+                        ) {
+                            GameSpaceIcon(
+                                R.drawable.ic_play_arrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.iconSizeFor(ctaHeight)),
+                            )
+                            Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ctaHeight)))
+                            Text(
+                                text = stringResource(R.string.play_game),
+                                style = ButtonDefaults.textStyleFor(ctaHeight),
+                            )
                         }
                     }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                }
+            }
+
+            // Connected ToggleButton group: selection changes both shape and tonal color
+            ConnectedModeButtonGroup(
+                selectedMode = selectedMode,
+                onModeSelected = { onModeChange(it.toSystemGameMode()) },
+            )
+
+            if (!isWideLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = onConfigure,
+                        modifier = Modifier.heightIn(ctaHeight).weight(1f),
+                        shapes = ButtonDefaults.shapesFor(ctaHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight, hasStartIcon = true),
+                    ) {
+                        GameSpaceIcon(
+                            R.drawable.ic_settings,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.iconSizeFor(ctaHeight)),
+                        )
+                        Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ctaHeight)))
+                        Text(
+                            text = stringResource(R.string.configure_game),
+                            style = ButtonDefaults.textStyleFor(ctaHeight),
+                            maxLines = 1,
+                        )
+                    }
+                    if (game.launchable) {
+                        Button(
+                            onClick = onLaunch,
+                            modifier = Modifier.heightIn(ctaHeight).weight(1.25f),
+                            shapes = ButtonDefaults.shapesFor(ctaHeight),
+                            contentPadding = ButtonDefaults.contentPaddingFor(ctaHeight, hasStartIcon = true),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = modeColors.accent,
+                                contentColor = modeColors.onAccent,
+                            ),
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    focusedGame.label,
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ConsolePalette.TextPrimary,
-                                    maxLines = 1,
-                                )
-                                Text(
-                                    context.describeGameMode(focusedGame.mode),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent.primary,
-                                )
-                            }
-                            CircularModeRow(fromSystemGameMode(focusedGame.mode)) { mode ->
-                                onModeChange(focusedGame.packageName, mode.toSystemGameMode())
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = { onConfigureGame(focusedGame.packageName) },
-                                modifier = Modifier.weight(1f),
-                                shape = CircleShape,
-                            ) {
-                                GameSpaceIcon(R.drawable.ic_settings, null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(5.dp))
-                                Text(stringResource(R.string.configure_game))
-                            }
-                            if (focusedGame.launchable) {
-                                Button(
-                                    onClick = { onLaunchGame(focusedGame.packageName) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(containerColor = accent.primary, contentColor = Color(0xFF061018)),
-                                ) {
-                                    GameSpaceIcon(R.drawable.ic_play_arrow, null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(stringResource(R.string.play_game).uppercase(), fontWeight = FontWeight.ExtraBold)
-                                }
-                            }
+                            GameSpaceIcon(
+                                R.drawable.ic_play_arrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(ButtonDefaults.iconSizeFor(ctaHeight)),
+                            )
+                            Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ctaHeight)))
+                            Text(
+                                text = stringResource(R.string.play_game),
+                                style = ButtonDefaults.textStyleFor(ctaHeight),
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        if (!isWideLandscape && games != null && games.size > 2) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                games.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { game ->
-                            val ma = accentForGameMode(game.mode)
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(ConsolePalette.Surface)
-                                    .border(0.7.dp, if (game.packageName == focusedGame?.packageName) ma.edge else ConsolePalette.EdgeSubtle, RoundedCornerShape(16.dp))
-                                    .clickable { onFocusGame(game) }
-                                    .padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Image(game.icon, contentDescription = null, modifier = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)))
-                                Column(Modifier.weight(1f)) {
-                                    Text(game.label, style = MaterialTheme.typography.labelMedium, color = ConsolePalette.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(context.describeGameMode(game.mode), style = MaterialTheme.typography.labelSmall, color = ma.primary)
-                                }
-                            }
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ConnectedModeButtonGroup(
+    selectedMode: GameMode,
+    onModeSelected: (GameMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entries = GameMode.entries
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        entries.forEachIndexed { index, mode ->
+            val checked = mode == selectedMode
+            val colors = gameModeColors(mode.toSystemGameMode())
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { if (it) onModeSelected(mode) },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                    checkedContainerColor = colors.accent,
+                    checkedContentColor = colors.onAccent,
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { role = Role.RadioButton },
+            ) {
+                GameSpaceIcon(
+                    id = mode.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(mode.label),
+                    style = if (checked) {
+                        MaterialTheme.typography.labelLargeEmphasized
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -539,7 +740,7 @@ private fun TwoColumnSettings(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Box(Modifier.weight(1f)) { first() }
@@ -555,6 +756,7 @@ private fun TwoColumnSettings(
         ) {
             first()
             second()
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -908,7 +1110,7 @@ private fun OverlaySettings(viewModel: SettingsViewModel, prefs: SharedPreferenc
     if (showQuickStart) {
         val apps by viewModel.launcherApps.collectAsState()
         val saved by prefs.stringState(AppSettings.KEY_QUICK_START_APPS, "")
-        QuickStartDialog(
+        QuickStartSheet(
             apps = apps,
             selected = saved.split(',').filter { it.isNotBlank() }.toSet(),
             onDismiss = { showQuickStart = false },
@@ -926,63 +1128,115 @@ private fun FastChargeWarningDialog(onDismiss: () -> Unit, onConfirm: () -> Unit
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         icon = { GameSpaceIcon(R.drawable.ic_battery_alert, contentDescription = null) },
-        title = { Text(stringResource(R.string.fast_charge_enabled_warning_title)) },
+        title = {
+            Text(
+                text = stringResource(R.string.fast_charge_enabled_warning_title),
+                style = MaterialTheme.typography.headlineSmallEmphasized,
+            )
+        },
         text = { Text(stringResource(R.string.fast_charge_enabled_warning_message)) },
         confirmButton = {
-            GameSpaceTextButton(onClick = onConfirm) {
+            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.fast_charge_enabled_warning_confirm))
             }
         },
         dismissButton = {
-            GameSpaceTextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            GameSpaceTextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
         },
     )
 }
 
 @Composable
-private fun QuickStartDialog(
+private fun QuickStartSheet(
     apps: List<AppEntry>?,
     selected: Set<String>,
     onDismiss: () -> Unit,
     onConfirm: (Set<String>) -> Unit,
 ) {
     var checked by remember(selected) { mutableStateOf(selected) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { GameSpaceIcon(R.drawable.ic_apps, contentDescription = null) },
-        title = { Text(stringResource(R.string.quick_start_apps_title)) },
-        text = {
+
+    BottomSheetDialog(
+        onDismiss = onDismiss,
+        heightFraction = 0.78f,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                GameSpaceIcon(
+                    R.drawable.ic_apps,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = stringResource(R.string.quick_start_apps_title),
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             if (apps == null) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     LoadingIndicator()
                 }
             } else {
-                LazyColumn(Modifier.heightIn(max = 420.dp)) {
-                    items(apps, key = { it.packageName }) { app ->
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+                    contentPadding = PaddingValues(vertical = 4.dp),
+                ) {
+                    itemsIndexed(apps, key = { _, app -> app.packageName }) { index, app ->
                         val isChecked = app.packageName in checked
-                        DialogOptionRow(
-                            label = app.label,
-                            leading = { AppIcon(app.icon, size = 32.dp) },
-                            modifier = Modifier.toggleable(value = isChecked, role = Role.Checkbox) {
-                                checked = if (it) checked + app.packageName else checked - app.packageName
+                        SegmentedListItem(
+                            checked = isChecked,
+                            onCheckedChange = { nowChecked ->
+                                checked = if (nowChecked) checked + app.packageName else checked - app.packageName
                             },
+                            shapes = ListItemDefaults.segmentedShapes(index = index, count = apps.size),
+                            leadingContent = { AppIcon(app.icon, size = 36.dp) },
+                            trailingContent = { Checkbox(checked = isChecked, onCheckedChange = null) },
                         ) {
-                            Checkbox(checked = isChecked, onCheckedChange = null)
+                            Text(
+                                text = app.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            GameSpaceTextButton(enabled = apps != null, onClick = { onConfirm(checked) }) {
-                Text(stringResource(android.R.string.ok))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GameSpaceTextButton(onClick = onDismiss) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { onConfirm(checked) },
+                    enabled = apps != null,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             }
-        },
-        dismissButton = {
-            GameSpaceTextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
+        }
+    }
 }
 
 @Composable

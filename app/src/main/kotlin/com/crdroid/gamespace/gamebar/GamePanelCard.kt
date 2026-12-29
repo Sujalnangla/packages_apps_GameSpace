@@ -15,7 +15,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.crdroid.gamespace.gamebar
 
@@ -23,14 +22,13 @@ import android.app.GameManager
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,10 +42,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,8 +61,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,14 +74,10 @@ import com.crdroid.gamespace.data.SystemSettings
 import com.crdroid.gamespace.data.rememberMemoryInfo
 import com.crdroid.gamespace.gamebar.brightness.BrightnessInteractor
 import com.crdroid.gamespace.gamebar.fps.FpsInteractor
-import com.crdroid.gamespace.gamebar.panel.AppInfo
-import com.crdroid.gamespace.gamebar.panel.CircularModeRow
-import com.crdroid.gamespace.gamebar.panel.CircularToolBtn
 import com.crdroid.gamespace.gamebar.panel.CompactFpsGraph
+import com.crdroid.gamespace.gamebar.panel.CompactModeRow
 import com.crdroid.gamespace.gamebar.panel.CompactMusicCard
 import com.crdroid.gamespace.gamebar.panel.CompactTilePill
-import com.crdroid.gamespace.gamebar.panel.GameMode
-import com.crdroid.gamespace.gamebar.panel.HeaderCircleButton
 import com.crdroid.gamespace.gamebar.panel.HorizontalRamAndBrightnessRow
 import com.crdroid.gamespace.gamebar.panel.PanelAimDrawer
 import com.crdroid.gamespace.gamebar.panel.PanelEditDrawer
@@ -88,13 +85,12 @@ import com.crdroid.gamespace.gamebar.panel.PanelSystemDrawer
 import com.crdroid.gamespace.gamebar.panel.QuickStartAppStrip
 import com.crdroid.gamespace.gamebar.panel.fromSystemGameMode
 import com.crdroid.gamespace.gamebar.panel.rememberBatteryInfo
-import com.crdroid.gamespace.gamebar.panel.rememberDrawablePainter
 import com.crdroid.gamespace.gamebar.panel.toSystemGameMode
 import com.crdroid.gamespace.gamebar.tiles.TileRepository
-import com.crdroid.gamespace.ui.theme.ConsolePalette
-import com.crdroid.gamespace.ui.theme.LocalGameAccent
+import com.crdroid.gamespace.ui.theme.GameSpaceIcon
 import com.crdroid.gamespace.ui.theme.tabularTextStyle
 import com.crdroid.gamespace.utils.GameModeUtils
+import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -105,7 +101,6 @@ typealias AppInfo = com.crdroid.gamespace.gamebar.panel.AppInfo
 
 private const val LATENCY_INTERVAL_MS = 2000L
 private const val HIGH_LATENCY_MS = 150
-private val PanelShape = RoundedCornerShape(28.dp)
 
 private enum class CockpitDrawer { Aim, System, Edit }
 
@@ -140,7 +135,9 @@ fun GamePanelCard(
     val selectedMode = fromSystemGameMode(gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD)
     var activeDrawer by remember { mutableStateOf<CockpitDrawer?>(null) }
 
-    val resolvedMaxHeight = if (maxHeight != Dp.Unspecified) maxHeight else {
+    val resolvedMaxHeight = if (maxHeight != Dp.Unspecified) {
+        maxHeight
+    } else {
         (LocalConfiguration.current.screenHeightDp - 40).dp
     }
     val battery = rememberBatteryInfo()
@@ -151,23 +148,23 @@ fun GamePanelCard(
             delay(LATENCY_INTERVAL_MS)
         }
     }
+    val motion = MaterialTheme.motionScheme
 
-    Surface(
+    OverlaySurface(
+        shape = MaterialTheme.shapes.extraLarge,
+        cornerRadius = 28.dp,
         modifier = Modifier
             .width(panelWidth)
             .heightIn(max = resolvedMaxHeight),
-        shape = PanelShape,
-        color = LocalOverlayColors.current.panel,
-        border = BorderStroke(0.8.dp, LocalOverlayColors.current.edge),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 1. Compact Header + telemetry + circular game mode icons + Settings/Close
+            // 1. Header with game identity, tabular telemetry, Settings, and Close
             CockpitHeader(
                 title = gameInfo?.first ?: stringResource(R.string.settings_title),
                 icon = gameInfo?.second,
@@ -176,21 +173,26 @@ fun GamePanelCard(
                 charging = battery.charging,
                 hotTempC = appSettings.heatWarningTemp.takeIf { appSettings.heatWarning },
                 latencyMs = latencyMs,
-                showModes = tileRepository.isProfilesVisible.value,
-                selectedMode = selectedMode,
-                onModeChange = { mode ->
-                    gameModeUtils.setActiveGameMode(systemSettings, mode.toSystemGameMode())
-                },
                 onOpenSettings = onOpenSettings,
                 onDismiss = onDismiss,
             )
 
-            // 2. Real Music Player on the UPPER side (album art + song title + artist)
+            // 2. Connected M3 Expressive performance mode selector (shape + tonal color change)
+            if (tileRepository.isProfilesVisible.value) {
+                CompactModeRow(
+                    selectedMode = selectedMode,
+                    onModeSelected = { mode ->
+                        gameModeUtils.setActiveGameMode(systemSettings, mode.toSystemGameMode())
+                    },
+                )
+            }
+
+            // 3. Music player card
             if (tileRepository.isMusicControlsVisible.value) {
                 CompactMusicCard(musicController)
             }
 
-            // 3. Side-by-side horizontal row: [RAM + Boost] | [Brightness + Auto]
+            // 4. Side-by-side RAM (wavy progress + boost CTA) and Brightness
             HorizontalRamAndBrightnessRow(
                 showRam = tileRepository.isBoostMemoryVisible.value,
                 memory = memory,
@@ -200,60 +202,42 @@ fun GamePanelCard(
                 brightnessInteractor = interactor,
             )
 
-            // 4. Compact circular toggles row (Aim, FPS Graph, System, Edit)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(CircleShape)
-                    .background(LocalOverlayColors.current.surfaceEffect1)
-                    .border(0.6.dp, ConsolePalette.EdgeSubtle, CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularToolBtn(
-                    icon = CrosshairController.styleRes(appSettings.crosshairStyle),
-                    contentDescription = stringResource(R.string.panel_aim),
-                    active = tileRepository.isCrosshairEnabled.value || activeDrawer == CockpitDrawer.Aim,
-                    onClick = {
-                        activeDrawer = if (activeDrawer == CockpitDrawer.Aim) null else CockpitDrawer.Aim
-                    },
-                )
-                CircularToolBtn(
-                    icon = R.drawable.ic_fps,
-                    contentDescription = stringResource(R.string.panel_fps),
-                    active = tileRepository.isFpsGraphVisible.value,
-                    onClick = {
-                        tileRepository.setFpsGraphEnabled(!tileRepository.isFpsGraphVisible.value)
-                    },
-                )
-                CircularToolBtn(
-                    icon = R.drawable.ic_apps,
-                    contentDescription = stringResource(R.string.panel_system),
-                    active = activeDrawer == CockpitDrawer.System,
-                    onClick = {
-                        activeDrawer = if (activeDrawer == CockpitDrawer.System) null else CockpitDrawer.System
-                    },
-                )
-                CircularToolBtn(
-                    icon = R.drawable.ic_edit,
-                    contentDescription = stringResource(R.string.cd_edit_tiles),
-                    active = activeDrawer == CockpitDrawer.Edit,
-                    onClick = {
-                        activeDrawer = if (activeDrawer == CockpitDrawer.Edit) null else CockpitDrawer.Edit
-                    },
-                )
-            }
+            // 5. Expressive floating pill dock for Aim, FPS Graph, System, Edit
+            CockpitToolDock(
+                crosshairIcon = CrosshairController.styleRes(appSettings.crosshairStyle),
+                aimActive = tileRepository.isCrosshairEnabled.value || activeDrawer == CockpitDrawer.Aim,
+                fpsActive = tileRepository.isFpsGraphVisible.value,
+                systemActive = activeDrawer == CockpitDrawer.System,
+                editActive = activeDrawer == CockpitDrawer.Edit,
+                onToggleAim = {
+                    activeDrawer = if (activeDrawer == CockpitDrawer.Aim) null else CockpitDrawer.Aim
+                },
+                onToggleFps = {
+                    tileRepository.setFpsGraphEnabled(!tileRepository.isFpsGraphVisible.value)
+                },
+                onToggleSystem = {
+                    activeDrawer = if (activeDrawer == CockpitDrawer.System) null else CockpitDrawer.System
+                },
+                onToggleEdit = {
+                    activeDrawer = if (activeDrawer == CockpitDrawer.Edit) null else CockpitDrawer.Edit
+                },
+            )
 
-            // 5. FPS Graph (HIDDEN by default — shown only when toggled ON)
-            AnimatedVisibility(visible = tileRepository.isFpsGraphVisible.value) {
+            // 6. Optional live FPS graph
+            AnimatedVisibility(
+                visible = tileRepository.isFpsGraphVisible.value,
+                enter = fadeIn(motion.defaultEffectsSpec()) + expandVertically(motion.defaultSpatialSpec()),
+                exit = fadeOut(motion.fastEffectsSpec()) + shrinkVertically(motion.fastSpatialSpec()),
+            ) {
                 CompactFpsGraph(interactor = fpsInteractor)
             }
 
-            // 6. Optional inline drawer or default compact 1-row quick toggles
+            // 7. Contextual drawer or quick toggles + quick-start strip
             AnimatedContent(
                 targetState = activeDrawer,
-                transitionSpec = { fadeIn(tween(140)).togetherWith(fadeOut(tween(100))) },
+                transitionSpec = {
+                    fadeIn(motion.defaultEffectsSpec()).togetherWith(fadeOut(motion.fastEffectsSpec()))
+                },
                 label = "cockpit_drawer",
             ) { drawer ->
                 when (drawer) {
@@ -272,13 +256,13 @@ fun GamePanelCard(
                         tileRepository = tileRepository,
                         onClose = { activeDrawer = null },
                     )
-                    null -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    null -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (tileRepository.tiles.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 tileRepository.tiles.forEach { tile ->
                                     CompactTilePill(tile)
@@ -304,24 +288,22 @@ private fun CockpitHeader(
     charging: Boolean,
     hotTempC: Int?,
     latencyMs: Int?,
-    showModes: Boolean,
-    selectedMode: GameMode,
-    onModeChange: (GameMode) -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
+    val tokens = LocalOverlayTokens.current
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(34.dp)
                 .clip(CircleShape)
-                .background(accent.container)
-                .border(0.8.dp, accent.edge, CircleShape),
+                .background(scheme.primaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (icon != null) {
@@ -332,10 +314,10 @@ private fun CockpitHeader(
                 )
             } else {
                 Icon(
-                    painter = androidx.compose.ui.res.painterResource(R.drawable.ic_sports_esports),
+                    painter = painterResource(R.drawable.ic_sports_esports),
                     contentDescription = null,
-                    tint = accent.primary,
-                    modifier = Modifier.size(15.dp),
+                    tint = scheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -343,47 +325,151 @@ private fun CockpitHeader(
         Column(Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = ConsolePalette.TextPrimary,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = scheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (batteryLevel >= 0) {
                     Text(
                         text = "$batteryLevel%",
                         style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                        color = if (charging) ConsolePalette.Success else ConsolePalette.TextSecondary,
+                        color = if (charging) scheme.primary else scheme.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = "${temperatureC.roundToInt()}°C",
                     style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                    color = if (hotTempC != null && temperatureC >= hotTempC) ConsolePalette.Alert else ConsolePalette.TextSecondary,
+                    color = if (hotTempC != null && temperatureC >= hotTempC) {
+                        scheme.error
+                    } else {
+                        scheme.onSurfaceVariant
+                    },
                 )
-                latencyMs?.let {
+                latencyMs?.let { ms ->
                     Text(
-                        text = stringResource(R.string.latency_ms, it),
+                        text = stringResource(R.string.latency_ms, ms),
                         style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                        color = if (it >= HIGH_LATENCY_MS) ConsolePalette.Alert else ConsolePalette.TextSecondary,
+                        color = if (ms >= HIGH_LATENCY_MS) scheme.error else scheme.onSurfaceVariant,
                     )
                 }
             }
         }
 
-        if (showModes) {
-            CircularModeRow(selectedMode, onModeChange)
-        }
-
-        HeaderCircleButton(
-            icon = R.drawable.ic_settings,
-            contentDescription = stringResource(R.string.cd_open_settings),
+        FilledTonalIconButton(
             onClick = onOpenSettings,
-        )
-        HeaderCircleButton(
-            icon = R.drawable.ic_close,
-            contentDescription = stringResource(R.string.cd_dismiss),
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = tokens.controlContainer,
+                contentColor = scheme.onSurface,
+            ),
+            modifier = Modifier.size(34.dp),
+        ) {
+            GameSpaceIcon(
+                R.drawable.ic_settings,
+                contentDescription = stringResource(R.string.cd_open_settings),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        FilledTonalIconButton(
             onClick = onDismiss,
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = tokens.controlContainer,
+                contentColor = scheme.onSurface,
+            ),
+            modifier = Modifier.size(34.dp),
+        ) {
+            GameSpaceIcon(
+                R.drawable.ic_close,
+                contentDescription = stringResource(R.string.cd_dismiss),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CockpitToolDock(
+    crosshairIcon: Int,
+    aimActive: Boolean,
+    fpsActive: Boolean,
+    systemActive: Boolean,
+    editActive: Boolean,
+    onToggleAim: () -> Unit,
+    onToggleFps: () -> Unit,
+    onToggleSystem: () -> Unit,
+    onToggleEdit: () -> Unit,
+) {
+    val tokens = LocalOverlayTokens.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CircleShape,
+        color = tokens.cardContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DockToggleIcon(
+                icon = crosshairIcon,
+                contentDescription = stringResource(R.string.panel_aim),
+                checked = aimActive,
+                onCheckedChange = { onToggleAim() },
+            )
+            DockToggleIcon(
+                icon = R.drawable.ic_fps,
+                contentDescription = stringResource(R.string.panel_fps),
+                checked = fpsActive,
+                onCheckedChange = { onToggleFps() },
+            )
+            DockToggleIcon(
+                icon = R.drawable.ic_apps,
+                contentDescription = stringResource(R.string.panel_system),
+                checked = systemActive,
+                onCheckedChange = { onToggleSystem() },
+            )
+            DockToggleIcon(
+                icon = R.drawable.ic_edit,
+                contentDescription = stringResource(R.string.cd_edit_tiles),
+                checked = editActive,
+                onCheckedChange = { onToggleEdit() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockToggleIcon(
+    icon: Int,
+    contentDescription: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val tokens = LocalOverlayTokens.current
+    FilledTonalIconToggleButton(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        shapes = IconButtonDefaults.toggleableShapes(),
+        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+            containerColor = tokens.controlContainer,
+            contentColor = scheme.onSurfaceVariant,
+            checkedContainerColor = scheme.primary,
+            checkedContentColor = scheme.onPrimary,
+        ),
+        modifier = Modifier
+            .size(38.dp)
+            .semantics { stateDescription = if (checked) "Selected" else "Not selected" },
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(18.dp),
         )
     }
 }

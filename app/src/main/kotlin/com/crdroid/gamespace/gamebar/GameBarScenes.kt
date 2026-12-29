@@ -16,9 +16,8 @@
 
 package com.crdroid.gamespace.gamebar
 
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import com.android.compose.animation.scene.ElementKey
 import com.android.compose.animation.scene.InterruptionHandler
 import com.android.compose.animation.scene.InterruptionResult
@@ -49,13 +48,13 @@ val GameBarTransitions: SceneTransitions = transitions {
     }
 
     from(GameBarScenes.Pill, to = GameBarScenes.VerticalPill) {
-        spec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        spec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
         fractionRange(end = 0.25f) { fade(GameBarElements.PillContent) }
         fractionRange(start = 0.15f) { fade(GameBarElements.VerticalPillContent) }
     }
 
     from(GameBarScenes.VerticalPill, to = GameBarScenes.Pill) {
-        spec = tween(durationMillis = 150, easing = FastOutLinearInEasing)
+        spec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMedium)
         fractionRange(end = 0.4f) { fade(GameBarElements.VerticalPillContent) }
         fractionRange(start = 0.3f) { fade(GameBarElements.PillContent) }
     }

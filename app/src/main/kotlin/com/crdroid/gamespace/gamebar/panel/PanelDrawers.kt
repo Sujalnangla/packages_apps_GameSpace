@@ -1,11 +1,14 @@
 /*
  * SPDX-FileCopyrightText: crDroid Android Project
+ * SPDX-FileCopyrightText: AxionOS Project
  * SPDX-License-Identifier: Apache-2.0
  */
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.crdroid.gamespace.gamebar.panel
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,14 +24,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,18 +47,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.android.axion.compose.color.ColorPickerDialog
+import com.android.axion.compose.color.ColorPickerPreset
+import com.android.axion.compose.preferences.ExpressiveSwitch
 import com.crdroid.gamespace.R
 import com.crdroid.gamespace.data.AppSettings
 import com.crdroid.gamespace.gamebar.CrosshairController
-import com.crdroid.gamespace.gamebar.LocalOverlayColors
+import com.crdroid.gamespace.gamebar.LocalOverlayTokens
 import com.crdroid.gamespace.gamebar.tiles.DragTileData
 import com.crdroid.gamespace.gamebar.tiles.DragType
 import com.crdroid.gamespace.gamebar.tiles.TileDragDropState
@@ -64,16 +72,20 @@ import com.crdroid.gamespace.gamebar.tiles.dragAndDropActiveGrid
 import com.crdroid.gamespace.gamebar.tiles.dragAndDropAvailableTileSource
 import com.crdroid.gamespace.gamebar.tiles.dragAndDropAvailableZone
 import com.crdroid.gamespace.gamebar.tiles.dragAndDropTileSource
-import com.crdroid.gamespace.ui.theme.ConsolePalette
 import com.crdroid.gamespace.ui.theme.GameSpaceIcon
-import com.crdroid.gamespace.ui.theme.LocalGameAccent
 import com.crdroid.gamespace.ui.theme.tabularTextStyle
 import com.crdroid.gamespace.utils.PlatformCompat
 import kotlin.math.roundToInt
 
-private val CrosshairColors = listOf(
-    0xFF00FF00, 0xFFFF1744, 0xFF00E5FF, 0xFFFFEA00, 0xFFFFFFFF, 0xFFFF4081,
-).map { it.toInt() }
+// Reticle ink color presets for the crosshair overlay (not UI chrome colors)
+private val CrosshairPresets = listOf(
+    "Green" to Color(0xFF00FF00),
+    "Red" to Color(0xFFFF1744),
+    "Cyan" to Color(0xFF00E5FF),
+    "Yellow" to Color(0xFFFFEA00),
+    "White" to Color(0xFFFFFFFF),
+    "Pink" to Color(0xFFFF4081),
+)
 
 @Composable
 fun PanelAimDrawer(
@@ -82,8 +94,11 @@ fun PanelAimDrawer(
     isLocked: Boolean,
     onToggleLock: () -> Unit,
 ) {
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
+    val tokens = LocalOverlayTokens.current
+    val motion = MaterialTheme.motionScheme
     val context = LocalContext.current
+
     var enabled by tileRepository.isCrosshairEnabled
     var style by remember { mutableIntStateOf(appSettings.crosshairStyle) }
     var color by remember { mutableIntStateOf(appSettings.crosshairColor) }
@@ -92,42 +107,43 @@ fun PanelAimDrawer(
     var offsetX by remember { mutableIntStateOf(appSettings.crosshairOffsetX) }
     var offsetY by remember { mutableIntStateOf(appSettings.crosshairOffsetY) }
     var highTouch by remember { mutableStateOf(appSettings.highTouchPollingRate) }
+    var showColorPicker by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        GlassCard(Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverlayCard(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x55060A12))
-                        .border(0.8.dp, accent.edge, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center,
+                Surface(
+                    modifier = Modifier.size(46.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = scheme.surfaceContainerLowest,
+                    border = BorderStroke(1.dp, tokens.borderColor),
                 ) {
-                    Icon(
-                        painterResource(CrosshairController.styleRes(style)),
-                        contentDescription = null,
-                        tint = Color(color).copy(alpha = opacity),
-                        modifier = Modifier.size((size * 0.55f).coerceIn(14f, 34f).dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(CrosshairController.styleRes(style)),
+                            contentDescription = null,
+                            tint = Color(color).copy(alpha = opacity),
+                            modifier = Modifier.size((size * 0.55f).coerceIn(14f, 34f).dp),
+                        )
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.crosshair),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = ConsolePalette.TextPrimary,
+                        text = stringResource(R.string.crosshair),
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = scheme.onSurface,
                     )
                     Text(
-                        stringResource(R.string.crosshair_value_dp, size),
+                        text = stringResource(R.string.crosshair_value_dp, size),
                         style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                        color = ConsolePalette.TextSecondary,
+                        color = scheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                ExpressiveSwitch(
                     checked = enabled,
                     onCheckedChange = {
                         enabled = it
@@ -137,114 +153,152 @@ fun PanelAimDrawer(
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OverlayCard(Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 CrosshairController.STYLES.withIndex().chunked(4).forEach { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         row.forEach { (idx, res) ->
                             val selected = idx == style
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (selected) accent.container else LocalOverlayColors.current.surfaceEffect2.copy(alpha = 0.25f))
-                                    .border(0.8.dp, if (selected) accent.primary else ConsolePalette.EdgeSubtle, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        style = idx
-                                        appSettings.crosshairStyle = idx
-                                    },
-                                contentAlignment = Alignment.Center,
+                            val corner by animateDpAsState(
+                                targetValue = if (selected) 18.dp else 10.dp,
+                                animationSpec = motion.fastSpatialSpec(),
+                                label = "style_corner",
+                            )
+                            val bg by animateColorAsState(
+                                targetValue = if (selected) scheme.primaryContainer else tokens.controlContainer,
+                                animationSpec = motion.defaultEffectsSpec(),
+                                label = "style_bg",
+                            )
+                            Surface(
+                                onClick = {
+                                    style = idx
+                                    appSettings.crosshairStyle = idx
+                                },
+                                shape = RoundedCornerShape(corner),
+                                color = bg,
+                                contentColor = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+                                border = if (selected) BorderStroke(1.5.dp, scheme.primary) else null,
+                                modifier = Modifier.weight(1f).height(38.dp),
                             ) {
-                                Icon(
-                                    painterResource(res),
-                                    contentDescription = null,
-                                    tint = if (selected) accent.primary else ConsolePalette.TextSecondary,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        painter = painterResource(res),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CrosshairColors.forEach { value ->
-                        val selected = value == color
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CrosshairPresets.forEach { (_, presetColor) ->
+                        val argb = presetColor.toArgb()
+                        val selected = argb == color
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(if (selected) Color.White else Color.Transparent)
-                                .padding(2.dp)
+                                .border(
+                                    width = if (selected) 2.dp else 1.dp,
+                                    color = if (selected) scheme.primary else tokens.borderColor,
+                                    shape = CircleShape,
+                                )
+                                .padding(3.dp)
                                 .clip(CircleShape)
-                                .background(Color(value))
-                                .clickable {
-                                    color = value
-                                    appSettings.crosshairColor = value
+                                .background(presetColor)
+                                .clickable(role = Role.RadioButton) {
+                                    color = argb
+                                    appSettings.crosshairColor = argb
                                 },
                         )
                     }
+                    Spacer(Modifier.weight(1f))
+                    FilledTonalIconButton(
+                        onClick = { showColorPicker = true },
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        GameSpaceIcon(
+                            R.drawable.ic_palette,
+                            contentDescription = stringResource(R.string.crosshair_custom_color),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
+
                 CompactAimSlider(
-                    stringResource(R.string.crosshair_size),
-                    stringResource(R.string.crosshair_value_dp, size),
-                    size.toFloat(),
-                    16f..96f,
+                    label = stringResource(R.string.crosshair_size),
+                    valueText = stringResource(R.string.crosshair_value_dp, size),
+                    value = size.toFloat(),
+                    range = 16f..96f,
                 ) {
                     size = it.roundToInt()
                     appSettings.crosshairSize = size
                 }
                 CompactAimSlider(
-                    stringResource(R.string.crosshair_opacity),
-                    stringResource(R.string.crosshair_value_percent, (opacity * 100).roundToInt()),
-                    opacity,
-                    0.2f..1f,
+                    label = stringResource(R.string.crosshair_opacity),
+                    valueText = stringResource(R.string.crosshair_value_percent, (opacity * 100).roundToInt()),
+                    value = opacity,
+                    range = 0.2f..1f,
                 ) {
                     opacity = it
                     appSettings.crosshairOpacity = it
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {
-                        CompactAimSlider(stringResource(R.string.crosshair_offset_x), "$offsetX", offsetX.toFloat(), -150f..150f) {
+                        CompactAimSlider(
+                            label = stringResource(R.string.crosshair_offset_x),
+                            valueText = "$offsetX",
+                            value = offsetX.toFloat(),
+                            range = -150f..150f,
+                        ) {
                             offsetX = it.roundToInt()
                             appSettings.crosshairOffsetX = offsetX
                         }
                     }
                     Box(Modifier.weight(1f)) {
-                        CompactAimSlider(stringResource(R.string.crosshair_offset_y), "$offsetY", offsetY.toFloat(), -150f..150f) {
+                        CompactAimSlider(
+                            label = stringResource(R.string.crosshair_offset_y),
+                            valueText = "$offsetY",
+                            value = offsetY.toFloat(),
+                            range = -150f..150f,
+                        ) {
                             offsetY = it.roundToInt()
                             appSettings.crosshairOffsetY = offsetY
                         }
                     }
                 }
                 if (offsetX != 0 || offsetY != 0) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .clip(CircleShape)
-                            .background(accent.container)
-                            .clickable {
-                                offsetX = 0
-                                offsetY = 0
-                                appSettings.crosshairOffsetX = 0
-                                appSettings.crosshairOffsetY = 0
-                            }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    FilledTonalButton(
+                        onClick = {
+                            offsetX = 0
+                            offsetY = 0
+                            appSettings.crosshairOffsetX = 0
+                            appSettings.crosshairOffsetY = 0
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.align(Alignment.End),
                     ) {
-                        GameSpaceIcon(R.drawable.ic_restart_alt, null, tint = accent.primary, modifier = Modifier.size(13.dp))
-                        Text(stringResource(R.string.crosshair_reset_position), style = MaterialTheme.typography.labelSmall, color = accent.primary)
+                        GameSpaceIcon(R.drawable.ic_restart_alt, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.crosshair_reset_position))
                     }
                 }
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
+        OverlayCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    stringResource(R.string.focus_controls),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = accent.primary,
+                    text = stringResource(R.string.focus_controls),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = scheme.primary,
                 )
                 if (PlatformCompat.isHighTouchPollingSupported(context)) {
                     SettingToggleRow(
@@ -264,6 +318,21 @@ fun PanelAimDrawer(
             }
         }
     }
+
+    if (showColorPicker) {
+        ColorPickerDialog(
+            initialColor = Color(color),
+            title = stringResource(R.string.crosshair_color),
+            presets = CrosshairPresets.map { (name, c) -> ColorPickerPreset(name, c) },
+            onDismiss = { showColorPicker = false },
+            onColorSelected = { chosen ->
+                val argb = chosen.toArgb()
+                color = argb
+                appSettings.crosshairColor = argb
+                showColorPicker = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -274,22 +343,26 @@ private fun CompactAimSlider(
     range: ClosedFloatingPointRange<Float>,
     onChange: (Float) -> Unit,
 ) {
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = ConsolePalette.TextSecondary, modifier = Modifier.weight(1f))
-            Text(valueText, style = tabularTextStyle(MaterialTheme.typography.labelSmall), color = accent.primary)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = valueText,
+                style = tabularTextStyle(MaterialTheme.typography.labelSmallEmphasized),
+                color = scheme.primary,
+            )
         }
         Slider(
             value = value,
             onValueChange = onChange,
             valueRange = range,
-            modifier = Modifier.height(20.dp),
-            colors = SliderDefaults.colors(
-                thumbColor = accent.primary,
-                activeTrackColor = accent.primary,
-                inactiveTrackColor = Color(0x40FFFFFF),
-            ),
+            modifier = Modifier.height(24.dp),
         )
     }
 }
@@ -300,19 +373,20 @@ fun PanelSystemDrawer(
     appSettings: AppSettings,
     onOpenSettings: () -> Unit,
 ) {
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
     val tiles = tileRepository.tiles
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (tiles.isNotEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
+            OverlayCard(Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        stringResource(R.string.quick_controls),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = accent.primary,
+                        text = stringResource(R.string.quick_controls),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = scheme.primary,
                     )
                     tiles.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { tile ->
                                 CompactTilePill(tile, Modifier.weight(1f))
                             }
@@ -323,7 +397,7 @@ fun PanelSystemDrawer(
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
+        OverlayCard(Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -331,20 +405,16 @@ fun PanelSystemDrawer(
             ) {
                 Text(
                     text = stringResource(R.string.heat_status_label, appSettings.heatWarningTemp),
-                    style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                    color = ConsolePalette.TextSecondary,
+                    style = tabularTextStyle(MaterialTheme.typography.labelMedium),
+                    color = scheme.onSurfaceVariant,
                 )
                 FilledTonalButton(
                     onClick = onOpenSettings,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = accent.container,
-                        contentColor = accent.primary,
-                    ),
+                    shapes = ButtonDefaults.shapes(),
                 ) {
-                    GameSpaceIcon(R.drawable.ic_settings, null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(stringResource(R.string.open_gamespace_settings), style = MaterialTheme.typography.labelSmall)
+                    GameSpaceIcon(R.drawable.ic_settings, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.open_gamespace_settings))
                 }
             }
         }
@@ -357,7 +427,7 @@ fun PanelEditDrawer(
     onClose: () -> Unit,
 ) {
     val allTiles = remember { tileRepository.allAvailableTiles }
-    val dragDropState = remember { TileDragDropState(tileRepository.tiles, columns = 2) }
+    val dragDropState = remember { TileDragDropState(tileRepository.tiles, columns = 3) }
     val availableList = remember {
         val activeIds = tileRepository.tiles.map { it.id }.toSet()
         allTiles.filter { it.id !in activeIds }
@@ -365,11 +435,11 @@ fun PanelEditDrawer(
             .toMutableStateList()
     }
     var activeGridOffset by remember { mutableStateOf(Offset.Zero) }
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
+    val tokens = LocalOverlayTokens.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        // Preserves all 5 existing TileEditPanel visibility toggles
-        GlassCard(Modifier.fillMaxWidth()) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverlayCard(Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingToggleRow(
                     title = stringResource(R.string.tile_boost_memory),
@@ -399,7 +469,7 @@ fun PanelEditDrawer(
             }
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
+        OverlayCard(Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -415,21 +485,31 @@ fun PanelEditDrawer(
                         }
                         tileRepository.updateTileSelection(ids)
                     },
-                verticalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    stringResource(R.string.selected_tiles),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = accent.primary,
+                    text = stringResource(R.string.selected_tiles),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = scheme.primary,
                 )
                 dragDropState.tiles.chunked(3).forEachIndexed { rowIdx, rowTiles ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         rowTiles.forEachIndexed { colIdx, tile ->
                             val index = rowIdx * 3 + colIdx
-                            Box(
+                            Surface(
+                                onClick = {
+                                    val removed = dragDropState.removeTile(tile.id)
+                                    if (removed != null) {
+                                        availableList.add(removed)
+                                        tileRepository.updateTileSelection(dragDropState.tileIds())
+                                    }
+                                },
+                                shape = MaterialTheme.shapes.medium,
+                                color = scheme.primaryContainer,
+                                contentColor = scheme.onPrimaryContainer,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp)
+                                    .height(42.dp)
                                     .onGloballyPositioned { coords ->
                                         val rel = coords.positionInRoot() - activeGridOffset
                                         dragDropState.updateItemPosition(
@@ -439,24 +519,16 @@ fun PanelEditDrawer(
                                             coords.size,
                                         )
                                     }
-                                    .dragAndDropTileSource(tile, dragDropState, DragType.Move)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(accent.container)
-                                    .clickable {
-                                        val removed = dragDropState.removeTile(tile.id)
-                                        if (removed != null) {
-                                            availableList.add(removed)
-                                            tileRepository.updateTileSelection(dragDropState.tileIds())
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
+                                    .dragAndDropTileSource(tile, dragDropState, DragType.Move),
                             ) {
-                                Text(
-                                    tile.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent.primary,
-                                    maxLines = 1,
-                                )
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                    Text(
+                                        text = tile.label,
+                                        style = MaterialTheme.typography.labelSmallEmphasized,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                         repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
@@ -466,7 +538,7 @@ fun PanelEditDrawer(
         }
 
         if (availableList.isNotEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
+            OverlayCard(Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -477,31 +549,38 @@ fun PanelEditDrawer(
                                 tileRepository.updateTileSelection(dragDropState.tileIds())
                             }
                         },
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        stringResource(R.string.available_tiles),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ConsolePalette.TextSecondary,
+                        text = stringResource(R.string.available_tiles),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = scheme.onSurfaceVariant,
                     )
                     availableList.chunked(3).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { tile ->
-                                Box(
+                                Surface(
+                                    onClick = {
+                                        availableList.removeAll { it.id == tile.id }
+                                        dragDropState.addTile(tile)
+                                        tileRepository.updateTileSelection(dragDropState.tileIds())
+                                    },
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = tokens.controlContainer,
+                                    contentColor = scheme.onSurface,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(36.dp)
-                                        .dragAndDropAvailableTileSource(tile, dragDropState)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0x28FFFFFF))
-                                        .clickable {
-                                            availableList.removeAll { it.id == tile.id }
-                                            dragDropState.addTile(tile)
-                                            tileRepository.updateTileSelection(dragDropState.tileIds())
-                                        },
-                                    contentAlignment = Alignment.Center,
+                                        .height(38.dp)
+                                        .dragAndDropAvailableTileSource(tile, dragDropState),
                                 ) {
-                                    Text(tile.label, style = MaterialTheme.typography.labelSmall, color = ConsolePalette.TextPrimary, maxLines = 1)
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                        Text(
+                                            text = tile.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -511,16 +590,12 @@ fun PanelEditDrawer(
             }
         }
 
-        FilledTonalButton(
+        Button(
             onClick = onClose,
-            modifier = Modifier.fillMaxWidth().height(34.dp),
-            shape = CircleShape,
-            colors = ButtonDefaults.filledTonalButtonColors(
-                containerColor = accent.primary,
-                contentColor = Color(0xFF061018),
-            ),
+            shapes = ButtonDefaults.shapes(),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(stringResource(android.R.string.ok), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+            Text(stringResource(android.R.string.ok))
         }
     }
 }

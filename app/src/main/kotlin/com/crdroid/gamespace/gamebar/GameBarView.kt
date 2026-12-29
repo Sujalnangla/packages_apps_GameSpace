@@ -16,24 +16,10 @@
  * limitations under the License.
  */
 
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.crdroid.gamespace.gamebar
 
-import com.crdroid.gamespace.R
-import kotlin.math.abs
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.layout.absolutePadding
-import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
-import androidx.compose.material3.Surface
-import androidx.compose.ui.AbsoluteAlignment
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,17 +27,19 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,26 +50,33 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.android.compose.animation.scene.SceneTransitionLayout
 import com.android.compose.animation.scene.SwipeDetector
 import com.android.compose.animation.scene.rememberMutableSceneTransitionLayoutState
+import com.crdroid.gamespace.R
+import com.crdroid.gamespace.ui.theme.tabularTextStyle
+import kotlin.math.abs
 
 private const val PILL_WIDTH_DP = 56
 private const val PILL_BUTTON_SIZE_DP = 44
 private const val NOTCH_WIDTH_DP = 18
 private const val NOTCH_HEIGHT_DP = 56
-private const val NOTCH_CHEVRON_SIZE_DP = 11
-private const val NOTCH_TOUCH_WIDTH_DP = 28
+private const val NOTCH_CHEVRON_SIZE_DP = 12
+private const val NOTCH_TOUCH_WIDTH_DP = 32
 private const val DRAG_THRESHOLD_DP = 12
+private const val FPS_CIRCLE_SIZE_DP = 36
 
 @Composable
 fun GameBarView(
@@ -119,6 +114,7 @@ fun GameBarView(
 
     val animatedPillAlpha by animateFloatAsState(
         targetValue = if (isIdle) idleAlpha else 1f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "pillAlpha",
     )
 
@@ -249,8 +245,6 @@ fun GameBarView(
     }
 }
 
-private const val FPS_CIRCLE_SIZE_DP = 32
-
 @Composable
 private fun PillTab(
     dockedOnLeft: Boolean,
@@ -263,21 +257,20 @@ private fun PillTab(
 ) {
     val colors = MaterialTheme.colorScheme
     if (showFps) {
-        Box(
+        OverlaySurface(
+            shape = CircleShape,
+            cornerRadius = (FPS_CIRCLE_SIZE_DP / 2).dp,
+            contentAlignment = Alignment.Center,
             modifier = modifier
                 .size(FPS_CIRCLE_SIZE_DP.dp)
                 .alpha(idleAlpha)
                 .then(pointerModifier)
-                .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
-                .border(1.dp, colors.primary.copy(alpha = 0.5f), CircleShape)
-                .clip(CircleShape)
-                .background(LocalOverlayColors.current.panel),
-            contentAlignment = Alignment.Center,
+                .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) },
         ) {
             Text(
                 text = fpsText,
                 color = colors.primary,
-                style = MaterialTheme.typography.labelMediumEmphasized,
+                style = tabularTextStyle(MaterialTheme.typography.labelMediumEmphasized),
                 maxLines = 1,
             )
         }
@@ -295,22 +288,21 @@ private fun PillTab(
                 .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) },
             contentAlignment = if (dockedOnLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
         ) {
-            Box(
+            OverlaySurface(
+                shape = notchShape,
+                cornerRadius = (NOTCH_WIDTH_DP / 2).dp,
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .width(NOTCH_WIDTH_DP.dp)
                     .height(NOTCH_HEIGHT_DP.dp)
-                    .alpha(idleAlpha)
-                    .border(0.5.dp, colors.outlineVariant, notchShape)
-                    .clip(notchShape)
-                    .background(LocalOverlayColors.current.panel),
-                contentAlignment = Alignment.Center,
+                    .alpha(idleAlpha),
             ) {
                 Icon(
                     painter = painterResource(
-                        if (dockedOnLeft) R.drawable.ic_arrow_left
-                        else R.drawable.ic_arrow_right
+                        if (dockedOnLeft) R.drawable.ic_arrow_right
+                        else R.drawable.ic_arrow_left
                     ),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.settings_title),
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(NOTCH_CHEVRON_SIZE_DP.dp),
                 )
@@ -331,80 +323,101 @@ private fun VerticalPill(
     onMapControls: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    OverlaySurface(
+        shape = CircleShape,
+        cornerRadius = (PILL_WIDTH_DP / 2).dp,
         modifier = modifier
             .absolutePadding(
                 left = if (dockedOnLeft) 12.dp else 0.dp,
                 right = if (dockedOnLeft) 0.dp else 12.dp,
             )
-            .width(PILL_WIDTH_DP.dp)
-            .clip(CircleShape)
-            .background(LocalOverlayColors.current.panel)
-            .border(1.dp, LocalOverlayColors.current.edge, CircleShape)
-            .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .width(PILL_WIDTH_DP.dp),
     ) {
-        PillButton(
-            icon = R.drawable.ic_fps,
-            contentDescription = stringResource(R.string.tile_fps_info),
-            checked = showFps,
-            onClick = onToggleFps,
-        )
-        PillButton(
-            icon = R.drawable.ic_dashboard,
-            contentDescription = stringResource(R.string.settings_title),
-            onClick = onShowPanel,
-        )
-        PillButton(
-            icon = if (isLocked) R.drawable.ic_lock
-            else R.drawable.ic_lock_open,
-            contentDescription = stringResource(R.string.lock_gesture_title),
-            checked = isLocked,
-            onClick = onToggleLock,
-        )
-        if (mapperEnabled) {
-            PillButton(
-                icon = R.drawable.ic_sports_esports,
-                contentDescription = stringResource(R.string.mapper_map_controls),
-                onClick = onMapControls,
+        Column(
+            modifier = Modifier.padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PillToggleButton(
+                icon = R.drawable.ic_fps,
+                contentDescription = stringResource(R.string.tile_fps_info),
+                checked = showFps,
+                onCheckedChange = { onToggleFps() },
             )
+            PillActionButton(
+                icon = R.drawable.ic_dashboard,
+                contentDescription = stringResource(R.string.settings_title),
+                onClick = onShowPanel,
+            )
+            PillToggleButton(
+                icon = if (isLocked) R.drawable.ic_lock else R.drawable.ic_lock_open,
+                contentDescription = stringResource(R.string.lock_gesture_title),
+                checked = isLocked,
+                onCheckedChange = { onToggleLock() },
+            )
+            if (mapperEnabled) {
+                PillActionButton(
+                    icon = R.drawable.ic_sports_esports,
+                    contentDescription = stringResource(R.string.mapper_map_controls),
+                    onClick = onMapControls,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun PillButton(
+private fun PillToggleButton(
+    @DrawableRes icon: Int,
+    contentDescription: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val tokens = LocalOverlayTokens.current
+    val scheme = MaterialTheme.colorScheme
+    FilledTonalIconToggleButton(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        shapes = IconButtonDefaults.toggleableShapes(),
+        colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+            containerColor = tokens.controlContainer,
+            contentColor = scheme.onSurfaceVariant,
+            checkedContainerColor = scheme.primary,
+            checkedContentColor = scheme.onPrimary,
+        ),
+        modifier = Modifier
+            .size(PILL_BUTTON_SIZE_DP.dp)
+            .semantics { stateDescription = if (checked) "On" else "Off" },
+    ) {
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun PillActionButton(
     @DrawableRes icon: Int,
     contentDescription: String,
     onClick: () -> Unit,
-    checked: Boolean = false,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val container by animateColorAsState(
-        if (checked) colors.primary else LocalOverlayColors.current.surfaceEffect1,
-        label = "pill_button_color",
-    )
-    val corner by animateDpAsState(
-        if (checked) 14.dp else (PILL_BUTTON_SIZE_DP / 2).dp,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "pill_button_shape",
-    )
-    Surface(
+    val tokens = LocalOverlayTokens.current
+    val scheme = MaterialTheme.colorScheme
+    FilledTonalIconButton(
         onClick = onClick,
-        modifier = Modifier
-            .size(PILL_BUTTON_SIZE_DP.dp)
-            .semantics { this.contentDescription = contentDescription },
-        shape = RoundedCornerShape(corner),
-        color = container,
-        contentColor = if (checked) colors.onPrimary else colors.onSurfaceVariant,
+        shapes = IconButtonDefaults.shapes(),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = tokens.controlContainer,
+            contentColor = scheme.onSurface,
+        ),
+        modifier = Modifier.size(PILL_BUTTON_SIZE_DP.dp),
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

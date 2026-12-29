@@ -14,13 +14,10 @@
  * limitations under the License.
  */
 
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package com.crdroid.gamespace.gamebar
 
-import android.annotation.SuppressLint
-import android.app.GameManager
-import android.content.*
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -28,39 +25,50 @@ import android.os.Handler
 import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
-import android.view.*
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.*
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.repeatOnLifecycle
+import com.android.axion.compose.lifecycle.repeatWhenAttached
 import com.crdroid.gamespace.BuildFlags
-import com.crdroid.gamespace.R
 import com.crdroid.gamespace.data.AppSettings
 import com.crdroid.gamespace.data.SystemSettings
-import com.crdroid.gamespace.gamebar.brightness.*
-import com.crdroid.gamespace.gamebar.fps.*
+import com.crdroid.gamespace.gamebar.brightness.BrightnessInteractor
+import com.crdroid.gamespace.gamebar.fps.FpsInteractor
 import com.crdroid.gamespace.gamebar.mapper.MapperController
-import com.crdroid.gamespace.gamebar.tiles.*
+import com.crdroid.gamespace.gamebar.tiles.TileRepository
 import com.crdroid.gamespace.settings.SettingsActivity
-import com.crdroid.gamespace.utils.*
+import com.crdroid.gamespace.utils.GameModeUtils
+import com.crdroid.gamespace.utils.ScreenUtils
+import com.crdroid.gamespace.utils.statusbarHeight
 import java.math.RoundingMode
 import java.text.DecimalFormat
 
@@ -139,9 +147,7 @@ class GameSidebar(
                         CompositionLocalProvider(
                             LocalOnBackPressedDispatcherOwner provides noOpBackDispatcherOwner,
                         ) {
-                        OverlayTheme(
-                            gameMode = gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD
-                        ) {
+                        OverlayTheme {
                             GameBarView(
                                 showFps = showFpsState.value,
                                 fpsText = fpsTextState.value,
@@ -353,9 +359,7 @@ class GameSidebar(
                 repeatOnLifecycle(Lifecycle.State.STARTED) {
                     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                     setContent {
-                        OverlayTheme(
-                            gameMode = gameModeUtils.activeGame?.mode ?: GameManager.GAME_MODE_STANDARD
-                        ) {
+                        OverlayTheme {
                             PanelContent()
                         }
                     }
@@ -375,12 +379,11 @@ class GameSidebar(
         val show = entered && !dismissing
         val slideSign = if (circleOnLeft) -1f else 1f
 
+        val motion = MaterialTheme.motionScheme
+
         val slideOffset by animateFloatAsState(
-            targetValue = if (show) 0f else slideSign * 400f,
-            animationSpec = tween(
-                durationMillis = if (show) 350 else 250,
-                easing = if (show) FastOutSlowInEasing else FastOutLinearInEasing,
-            ),
+            targetValue = if (show) 0f else slideSign * 360f,
+            animationSpec = if (show) motion.defaultSpatialSpec() else motion.fastSpatialSpec(),
             label = "panel_slide",
             finishedListener = {
                 if (dismissing) handler.post { removePanelAndRestoreCircle() }
@@ -389,16 +392,13 @@ class GameSidebar(
 
         val panelAlpha by animateFloatAsState(
             targetValue = if (show) 1f else 0f,
-            animationSpec = tween(if (show) 280 else 180),
+            animationSpec = if (show) motion.defaultEffectsSpec() else motion.fastEffectsSpec(),
             label = "panel_alpha",
         )
 
         val panelScale by animateFloatAsState(
-            targetValue = if (show) 1f else 0.88f,
-            animationSpec = tween(
-                durationMillis = if (show) 350 else 220,
-                easing = if (show) FastOutSlowInEasing else FastOutLinearInEasing,
-            ),
+            targetValue = if (show) 1f else 0.90f,
+            animationSpec = if (show) motion.defaultSpatialSpec() else motion.fastSpatialSpec(),
             label = "panel_scale",
         )
 

@@ -1,5 +1,6 @@
 /*
  * SPDX-FileCopyrightText: crDroid Android Project
+ * SPDX-FileCopyrightText: AxionOS Project
  * SPDX-License-Identifier: Apache-2.0
  */
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -22,19 +23,21 @@ import android.util.Log
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.collection.LruCache
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,18 +50,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ripple
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,36 +93,35 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.painter.ColorPainter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.android.axion.compose.preferences.ExpressiveSwitch
 import com.android.settingslib.display.BrightnessUtils.GAMMA_SPACE_MAX
 import com.android.settingslib.display.BrightnessUtils.GAMMA_SPACE_MIN
 import com.android.settingslib.display.BrightnessUtils.convertLinearToGammaFloat
 import com.crdroid.gamespace.R
 import com.crdroid.gamespace.data.MemorySnapshot
-import com.crdroid.gamespace.gamebar.LocalOverlayColors
+import com.crdroid.gamespace.gamebar.LocalOverlayTokens
 import com.crdroid.gamespace.gamebar.MusicController
 import com.crdroid.gamespace.gamebar.brightness.BrightnessInteractor
 import com.crdroid.gamespace.gamebar.fps.FpsInteractor
 import com.crdroid.gamespace.gamebar.fps.FpsStability
 import com.crdroid.gamespace.gamebar.tiles.TileAction
-import com.crdroid.gamespace.ui.theme.ConsolePalette
 import com.crdroid.gamespace.ui.theme.GameSpaceIcon
-import com.crdroid.gamespace.ui.theme.LocalGameAccent
-import com.crdroid.gamespace.ui.theme.accentForGameMode
+import com.crdroid.gamespace.ui.theme.gameModeColors
 import com.crdroid.gamespace.ui.theme.tabularTextStyle
+import com.google.accompanist.drawablepainter.rememberDrawablePainter
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -150,172 +162,171 @@ data class BatteryInfo(
 )
 
 @Composable
-fun GlassCard(
+fun OverlayCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val overlay = LocalOverlayColors.current
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(overlay.surfaceEffect1)
-            .border(0.7.dp, ConsolePalette.EdgeSubtle, RoundedCornerShape(18.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+    val tokens = LocalOverlayTokens.current
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.largeIncreased,
+        color = tokens.cardContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(0.5.dp, tokens.borderColor),
     ) {
-        content()
+        Box(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+            content()
+        }
     }
 }
 
+/**
+ * Connected M3 Expressive mode selector for the in-game cockpit.
+ * Unselected segments are tonal rounded squares; the selected mode morphs into a pill
+ * using its semantic M3 tonal role (`secondary`, `primary`, or `tertiary`).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HeaderCircleButton(
-    @DrawableRes icon: Int,
-    contentDescription: String,
-    highlighted: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val accent = LocalGameAccent.current
-    Box(
-        modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .background(if (highlighted) accent.primary else LocalOverlayColors.current.surfaceEffect1)
-            .border(0.6.dp, ConsolePalette.EdgeSubtle, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = contentDescription,
-            tint = if (highlighted) Color(0xFF061018) else ConsolePalette.TextPrimary,
-            modifier = Modifier.size(15.dp),
-        )
-    }
-}
-
-@Composable
-fun CircularModeRow(
+fun CompactModeRow(
     selectedMode: GameMode,
     onModeSelected: (GameMode) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        GameMode.entries.forEach { mode ->
-            val selected = mode == selectedMode
-            val modeAccent = accentForGameMode(mode.toSystemGameMode())
-            val bg by animateColorAsState(
-                if (selected) modeAccent.primary else LocalOverlayColors.current.surfaceEffect1,
-                tween(160),
-                label = "mode_circle_bg",
-            )
-            Box(
+    val tokens = LocalOverlayTokens.current
+    val entries = GameMode.entries
+    val buttonHeight = ButtonDefaults.ExtraSmallContainerHeight
+
+    FlowRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        entries.forEachIndexed { index, mode ->
+            val checked = mode == selectedMode
+            val modeColors = gameModeColors(mode.toSystemGameMode())
+            ToggleButton(
+                checked = checked,
+                onCheckedChange = { nowChecked ->
+                    if (nowChecked && !checked) {
+                        view.performHapticFeedback(HapticFeedbackConstants.TOGGLE_ON)
+                        onModeSelected(mode)
+                    }
+                },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                colors = ToggleButtonDefaults.tonalToggleButtonColors(
+                    containerColor = tokens.controlContainer,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    checkedContainerColor = modeColors.accent,
+                    checkedContentColor = modeColors.onAccent,
+                ),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(bg)
-                    .border(
-                        0.7.dp,
-                        if (selected) modeAccent.primary else ConsolePalette.EdgeSubtle,
-                        CircleShape,
-                    )
-                    .clickable {
-                        if (!selected) {
-                            view.performHapticFeedback(HapticFeedbackConstants.TOGGLE_ON)
-                            onModeSelected(mode)
-                        }
-                    },
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .heightIn(min = buttonHeight)
+                    .semantics { role = Role.RadioButton },
             ) {
                 Icon(
-                    painterResource(mode.icon),
-                    contentDescription = stringResource(mode.label),
-                    tint = if (selected) Color(0xFF061018) else ConsolePalette.TextSecondary,
-                    modifier = Modifier.size(15.dp),
+                    painter = painterResource(mode.icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = stringResource(mode.label),
+                    style = if (checked) {
+                        MaterialTheme.typography.labelSmallEmphasized
+                    } else {
+                        MaterialTheme.typography.labelSmall
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
     }
 }
 
-@Composable
-fun CircularToolBtn(
-    @DrawableRes icon: Int,
-    contentDescription: String,
-    active: Boolean,
-    tintOverride: Color? = null,
-    onClick: () -> Unit,
-) {
-    val accent = LocalGameAccent.current
-    val bg by animateColorAsState(
-        if (active) accent.primary else Color(0x28FFFFFF),
-        tween(150),
-        label = "tool_circle_bg",
-    )
-    val tint = tintOverride ?: if (active) Color(0xFF061018) else ConsolePalette.TextPrimary
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .border(0.6.dp, if (active) accent.primary else ConsolePalette.EdgeSubtle, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(17.dp),
-        )
-    }
-}
-
+/**
+ * Morphing quick-toggle pill for in-game tiles.
+ * Selection changes both shape (rounded square -> full pill via fastSpatialSpec)
+ * and tonal color (surface -> primary via defaultEffectsSpec).
+ */
 @Composable
 fun CompactTilePill(tile: TileAction, modifier: Modifier = Modifier) {
     val isEnabled by tile.observeEnabled()
-    val accent = LocalGameAccent.current
     val view = LocalView.current
-    val bg by animateColorAsState(
-        if (isEnabled) accent.primary else LocalOverlayColors.current.surfaceEffect1,
-        tween(160),
-        label = "tile_pill_bg",
+    val scheme = MaterialTheme.colorScheme
+    val tokens = LocalOverlayTokens.current
+    val motion = MaterialTheme.motionScheme
+
+    val container by animateColorAsState(
+        targetValue = if (isEnabled) scheme.primary else tokens.controlContainer,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "tile_bg",
     )
-    val fg = if (isEnabled) Color(0xFF061018) else ConsolePalette.TextPrimary
-    Row(
+    val content by animateColorAsState(
+        targetValue = if (isEnabled) scheme.onPrimary else scheme.onSurface,
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "tile_fg",
+    )
+    val corner by animateDpAsState(
+        targetValue = if (isEnabled) 20.dp else 10.dp,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "tile_corner",
+    )
+    val shape = RoundedCornerShape(corner)
+
+    Surface(
         modifier = modifier
-            .clip(CircleShape)
-            .background(bg)
-            .border(0.7.dp, if (isEnabled) accent.primary else ConsolePalette.EdgeSubtle, CircleShape)
-            .clickable {
-                view.performHapticFeedback(
-                    if (isEnabled) HapticFeedbackConstants.TOGGLE_OFF else HapticFeedbackConstants.TOGGLE_ON
-                )
-                tile.toggle()
-            }
-            .padding(horizontal = 9.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Icon(
-            painterResource(if (isEnabled) tile.icon else tile.iconOff),
-            contentDescription = null,
-            tint = fg,
-            modifier = Modifier.size(13.dp),
-        )
-        Text(
-            text = tile.label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isEnabled) FontWeight.SemiBold else FontWeight.Normal,
+            .heightIn(min = 34.dp)
+            .clip(shape)
+            .toggleable(
+                value = isEnabled,
+                role = Role.Checkbox,
+                onValueChange = {
+                    view.performHapticFeedback(
+                        if (isEnabled) HapticFeedbackConstants.TOGGLE_OFF
+                        else HapticFeedbackConstants.TOGGLE_ON
+                    )
+                    tile.toggle()
+                },
             ),
-            color = fg,
-            maxLines = 1,
-            modifier = Modifier.basicMarquee(),
-        )
+        shape = shape,
+        color = container,
+        contentColor = content,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                painter = painterResource(if (isEnabled) tile.icon else tile.iconOff),
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = tile.label,
+                style = if (isEnabled) {
+                    MaterialTheme.typography.labelSmallEmphasized
+                } else {
+                    MaterialTheme.typography.labelSmall
+                },
+                maxLines = 1,
+                modifier = Modifier.basicMarquee(),
+            )
+        }
     }
 }
 
 /**
- * Compact Music Player positioned on the upper side of the cockpit, wired to the real
- * [MusicController] so album art, track title, artist, and source app icon update live.
+ * Compact Music Player card with M3E shape contrast:
+ * filled primary Play/Pause button framed between tonal skip buttons,
+ * and a decorative Cookie7Sided placeholder badge when no album art is present.
  */
 @Composable
 fun CompactMusicCard(controller: MusicController, modifier: Modifier = Modifier) {
@@ -325,22 +336,27 @@ fun CompactMusicCard(controller: MusicController, modifier: Modifier = Modifier)
     val albumArt by controller.albumArt
     val appIcon by controller.appIcon
     val isPlaying by controller.isPlaying
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
     val art = remember(albumArt) { albumArt?.asImageBitmap() }
     val badge = remember(appIcon) { appIcon?.toBitmap(36, 36)?.asImageBitmap() }
 
-    GlassCard(modifier = modifier.fillMaxWidth()) {
+    OverlayCard(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(Modifier.size(34.dp)) {
+            Box(Modifier.size(40.dp)) {
+                val artShape = if (art != null) {
+                    MaterialTheme.shapes.small
+                } else {
+                    MaterialShapes.Cookie7Sided.toShape()
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(accent.container),
+                        .clip(artShape)
+                        .background(scheme.tertiaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (art != null) {
@@ -352,10 +368,10 @@ fun CompactMusicCard(controller: MusicController, modifier: Modifier = Modifier)
                         )
                     } else {
                         Icon(
-                            painterResource(R.drawable.ic_music_note),
+                            painter = painterResource(R.drawable.ic_music_note),
                             contentDescription = null,
-                            tint = accent.primary,
-                            modifier = Modifier.size(16.dp),
+                            tint = scheme.onTertiaryContainer,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -364,11 +380,11 @@ fun CompactMusicCard(controller: MusicController, modifier: Modifier = Modifier)
                         bitmap = badge,
                         contentDescription = null,
                         modifier = Modifier
-                            .size(14.dp)
+                            .size(16.dp)
                             .align(Alignment.BottomEnd)
                             .offset(2.dp, 2.dp)
                             .clip(CircleShape)
-                            .background(ConsolePalette.Canvas)
+                            .background(scheme.surfaceContainer)
                             .padding(1.dp)
                             .clip(CircleShape),
                     )
@@ -377,58 +393,56 @@ fun CompactMusicCard(controller: MusicController, modifier: Modifier = Modifier)
             Column(Modifier.weight(1f)) {
                 Text(
                     text = if (hasMedia && title.isNotBlank()) title else stringResource(R.string.music_nothing_playing),
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = ConsolePalette.TextPrimary,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     modifier = Modifier.basicMarquee(),
                 )
                 Text(
                     text = if (hasMedia && artist.isNotBlank()) artist else stringResource(R.string.music_tap_to_play),
                     style = MaterialTheme.typography.labelSmall,
-                    color = ConsolePalette.TextSecondary,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = controller::skipToPrevious, modifier = Modifier.size(26.dp)) {
+            IconButton(
+                onClick = controller::skipToPrevious,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(32.dp),
+            ) {
                 GameSpaceIcon(
                     R.drawable.ic_skip_previous,
                     contentDescription = stringResource(R.string.cd_previous_track),
-                    tint = ConsolePalette.TextPrimary,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(accent.primary)
-                    .clickable(onClick = controller::togglePlayPause),
-                contentAlignment = Alignment.Center,
+            FilledIconButton(
+                onClick = controller::togglePlayPause,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(36.dp),
             ) {
                 Icon(
-                    painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
+                    painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play_arrow),
                     contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
-                    tint = Color(0xFF061018),
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(onClick = controller::skipToNext, modifier = Modifier.size(26.dp)) {
+            IconButton(
+                onClick = controller::skipToNext,
+                shapes = IconButtonDefaults.shapes(),
+                modifier = Modifier.size(32.dp),
+            ) {
                 GameSpaceIcon(
                     R.drawable.ic_skip_next,
                     contentDescription = stringResource(R.string.cd_next_track),
-                    tint = ConsolePalette.TextPrimary,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
     }
 }
 
-/**
- * Side-by-side horizontal compact row combining [RAM + Boost] and [Brightness + Auto].
- * Collapses cleanly to full width if either toggle is hidden in Edit mode.
- */
 @Composable
 fun HorizontalRamAndBrightnessRow(
     showRam: Boolean,
@@ -441,7 +455,7 @@ fun HorizontalRamAndBrightnessRow(
     if (!showRam && !showBrightness) return
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showRam) {
@@ -468,9 +482,11 @@ private fun CompactRamCard(
     onBoost: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
-    GlassCard(modifier = modifier.height(52.dp)) {
+    val freed = lastFreedBytes != null && lastFreedBytes > 0L
+
+    OverlayCard(modifier = modifier.height(64.dp)) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -481,56 +497,42 @@ private fun CompactRamCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_memory),
+                    painter = painterResource(R.drawable.ic_memory),
                     contentDescription = null,
-                    tint = accent.primary,
-                    modifier = Modifier.size(13.dp),
+                    tint = scheme.primary,
+                    modifier = Modifier.size(14.dp),
                 )
                 Text(
-                    text = lastFreedBytes?.takeIf { it > 0L }?.let {
-                        "+${Formatter.formatShortFileSize(context, it)}"
-                    } ?: memory.formatGb(),
-                    style = tabularTextStyle(MaterialTheme.typography.labelSmall).copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                    ),
-                    color = if (lastFreedBytes != null && lastFreedBytes > 0L) ConsolePalette.Success else ConsolePalette.TextPrimary,
+                    text = if (freed) {
+                        "+${Formatter.formatShortFileSize(context, lastFreedBytes!!)}"
+                    } else {
+                        memory.formatGb()
+                    },
+                    style = tabularTextStyle(MaterialTheme.typography.labelSmallEmphasized),
+                    color = if (freed) scheme.tertiary else scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                FilledTonalButton(
+                Button(
                     onClick = onBoost,
-                    modifier = Modifier.height(20.dp),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = accent.primary,
-                        contentColor = Color(0xFF061018),
-                    ),
+                    shapes = ButtonDefaults.shapesFor(ButtonDefaults.ExtraSmallContainerHeight),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(24.dp),
                 ) {
                     Text(
-                        stringResource(R.string.panel_boost),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                        text = stringResource(R.string.panel_boost),
+                        style = MaterialTheme.typography.labelSmallEmphasized,
                         maxLines = 1,
                     )
                 }
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x38FFFFFF)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(memory.usedFraction)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(Brush.horizontalGradient(listOf(accent.primary, accent.primaryGlow))),
-                )
-            }
+            LinearWavyProgressIndicator(
+                progress = { memory.usedFraction },
+                modifier = Modifier.fillMaxWidth(),
+                color = if (freed) scheme.tertiary else scheme.primary,
+                trackColor = scheme.surfaceContainerHighest,
+            )
         }
     }
 }
@@ -568,9 +570,11 @@ private fun CompactBrightnessCard(
         }
     }
 
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
+    val tokens = LocalOverlayTokens.current
     val view = LocalView.current
-    GlassCard(modifier = modifier.height(52.dp)) {
+
+    OverlayCard(modifier = modifier.height(64.dp)) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween,
@@ -581,7 +585,7 @@ private fun CompactBrightnessCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    painterResource(
+                    painter = painterResource(
                         when {
                             sliderPosition <= 0.2f -> R.drawable.ic_brightness_low
                             sliderPosition >= 0.8f -> R.drawable.ic_brightness_full
@@ -589,42 +593,44 @@ private fun CompactBrightnessCard(
                         }
                     ),
                     contentDescription = null,
-                    tint = accent.primary,
-                    modifier = Modifier.size(13.dp),
+                    tint = scheme.primary,
+                    modifier = Modifier.size(14.dp),
                 )
                 Text(
                     text = "${(sliderPosition * 100).roundToInt()}%",
-                    style = tabularTextStyle(MaterialTheme.typography.labelSmall).copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp,
-                    ),
-                    color = ConsolePalette.TextPrimary,
+                    style = tabularTextStyle(MaterialTheme.typography.labelSmallEmphasized),
+                    color = scheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
+                FilledTonalIconToggleButton(
+                    checked = isAuto == true,
+                    onCheckedChange = {
+                        if (brightnessInfo != null) {
+                            view.performHapticFeedback(
+                                if (isAuto == true) HapticFeedbackConstants.TOGGLE_OFF
+                                else HapticFeedbackConstants.TOGGLE_ON
+                            )
+                            interactor.toggleAutoMode()
+                        }
+                    },
+                    shapes = IconButtonDefaults.toggleableShapes(),
+                    colors = IconButtonDefaults.filledTonalIconToggleButtonColors(
+                        containerColor = tokens.controlContainer,
+                        contentColor = scheme.onSurfaceVariant,
+                        checkedContainerColor = scheme.primary,
+                        checkedContentColor = scheme.onPrimary,
+                    ),
                     modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(if (isAuto == true) accent.primary else Color(0x28FFFFFF))
-                        .clickable {
-                            if (brightnessInfo != null) {
-                                view.performHapticFeedback(
-                                    if (isAuto == true) HapticFeedbackConstants.TOGGLE_OFF
-                                    else HapticFeedbackConstants.TOGGLE_ON
-                                )
-                                interactor.toggleAutoMode()
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
+                        .size(24.dp)
+                        .semantics { stateDescription = if (isAuto == true) "Auto on" else "Auto off" },
                 ) {
                     Icon(
-                        painterResource(
+                        painter = painterResource(
                             if (isAuto == true) R.drawable.ic_brightness_auto_on
                             else R.drawable.ic_brightness_auto_off
                         ),
-                        contentDescription = null,
-                        tint = if (isAuto == true) Color(0xFF061018) else ConsolePalette.TextSecondary,
-                        modifier = Modifier.size(12.dp),
+                        contentDescription = stringResource(R.string.cd_auto_brightness),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -641,12 +647,7 @@ private fun CompactBrightnessCard(
                 },
                 onValueChangeFinished = { userIsAdjusting = false },
                 valueRange = 0f..1f,
-                modifier = Modifier.fillMaxWidth().height(16.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = accent.primary,
-                    activeTrackColor = accent.primary,
-                    inactiveTrackColor = Color(0x40FFFFFF),
-                ),
+                modifier = Modifier.fillMaxWidth().height(20.dp),
             )
         }
     }
@@ -659,7 +660,7 @@ fun CompactFpsGraph(
 ) {
     val fpsHistory by interactor.fpsHistory.collectAsState()
     val maxFps by interactor.maxFps.collectAsState()
-    val accent = LocalGameAccent.current
+    val scheme = MaterialTheme.colorScheme
     val clampedMaxFps = maxFps.takeIf { it > 0f } ?: 60f
     val minFps = fpsHistory.minOrNull() ?: 0f
     val avgFps = if (fpsHistory.isEmpty()) 0f else fpsHistory.average().toFloat()
@@ -668,26 +669,31 @@ fun CompactFpsGraph(
     val stability = remember(fpsHistory) { FpsStability.percent(FpsStability.histogram(fpsHistory)) }
     val isIdle = currentFps != null && currentFps <= 0f
     val lineColor = when {
-        avgFps <= 0f -> ConsolePalette.TextMuted
-        avgFps >= clampedMaxFps * 0.9f -> accent.primary
-        avgFps >= clampedMaxFps * 0.5f -> Color(0xFFFBBF24)
-        else -> ConsolePalette.Alert
+        avgFps <= 0f -> scheme.onSurfaceVariant
+        avgFps >= clampedMaxFps * 0.9f -> scheme.primary
+        avgFps >= clampedMaxFps * 0.5f -> scheme.tertiary
+        else -> scheme.error
     }
     val points = remember(fpsHistory, clampedMaxFps) {
         fpsHistory.map { (it / clampedMaxFps).coerceIn(0f, 1f) }
     }
 
-    GlassCard(modifier = modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    OverlayCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = if (isIdle) stringResource(R.string.fps_idle) else currentFps?.roundToInt()?.toString() ?: "—",
-                    style = tabularTextStyle(MaterialTheme.typography.titleMedium).copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                    color = if (isIdle) ConsolePalette.TextSecondary else lineColor,
+                    style = tabularTextStyle(MaterialTheme.typography.headlineSmallEmphasized),
+                    color = if (isIdle) scheme.onSurfaceVariant else lineColor,
                 )
                 if (!isIdle) {
-                    Spacer(Modifier.width(3.dp))
-                    Text("FPS", style = MaterialTheme.typography.labelSmall, color = ConsolePalette.TextSecondary, modifier = Modifier.padding(bottom = 2.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.panel_fps),
+                        style = MaterialTheme.typography.labelSmallEmphasized,
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 3.dp),
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
@@ -696,11 +702,11 @@ fun CompactFpsGraph(
                         append(stringResource(R.string.fps_stats, minFps.toInt(), avgFps.toInt(), maxFpsSeen.toInt()))
                     },
                     style = tabularTextStyle(MaterialTheme.typography.labelSmall),
-                    color = ConsolePalette.TextSecondary,
+                    color = scheme.onSurfaceVariant,
                     maxLines = 1,
                 )
             }
-            Canvas(modifier = Modifier.fillMaxWidth().height(28.dp)) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(32.dp)) {
                 if (points.size < 2) return@Canvas
                 val stepX = size.width / (points.size - 1)
                 fun y(i: Int) = size.height - points[i] * size.height
@@ -719,7 +725,7 @@ fun CompactFpsGraph(
                     lineTo(0f, size.height)
                     close()
                 }
-                drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.35f), Color.Transparent)))
+                drawPath(fill, Brush.verticalGradient(listOf(lineColor.copy(alpha = 0.30f), Color.Transparent)))
                 drawPath(line, lineColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
@@ -728,33 +734,37 @@ fun CompactFpsGraph(
 
 @Composable
 fun QuickStartAppStrip(apps: List<AppInfo>, onLaunched: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(LocalOverlayColors.current.surfaceEffect1)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CircleShape,
+        color = LocalOverlayTokens.current.cardContainer,
     ) {
-        apps.forEach { app ->
-            key(app.packageName) {
-                val context = LocalContext.current
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            if (launchQuickStartApp(context, app.packageName)) onLaunched()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        painter = rememberDrawablePainter(app.icon),
-                        contentDescription = app.name,
-                        modifier = Modifier.size(30.dp).clip(CircleShape),
-                    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            apps.forEach { app ->
+                key(app.packageName) {
+                    val context = LocalContext.current
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) {
+                                if (launchQuickStartApp(context, app.packageName)) onLaunched()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = rememberDrawablePainter(app.icon),
+                            contentDescription = app.name,
+                            modifier = Modifier.size(32.dp).clip(CircleShape),
+                        )
+                    }
                 }
             }
         }
@@ -762,7 +772,7 @@ fun QuickStartAppStrip(apps: List<AppInfo>, onLaunched: () -> Unit) {
 }
 
 /**
- * Quick Start fallback order (user decision 2A):
+ * Quick Start launch fallback order:
  * 1. LMOFreeform broadcast when installed
  * 2. Android native WINDOWING_MODE_FREEFORM ActivityOptions
  * 3. Standard startActivity fallback
@@ -815,19 +825,33 @@ fun SettingToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp),
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .toggleable(
+                value = checked,
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodySmall,
-            color = ConsolePalette.TextPrimary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
         )
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        ExpressiveSwitch(
+            checked = checked,
+            onCheckedChange = null,
+            interactionSource = interactionSource,
+        )
     }
 }
 
@@ -845,22 +869,6 @@ fun rememberCurrentTime(): String {
         }
     }
     return time
-}
-
-private val drawablePainterCache = LruCache<Int, Painter>(100)
-
-@Composable
-fun rememberDrawablePainter(drawable: Drawable?): Painter {
-    return remember(drawable?.hashCode()) {
-        drawable?.let {
-            val key = it.hashCode()
-            drawablePainterCache.get(key) ?: run {
-                val painter = BitmapPainter(it.toBitmap().asImageBitmap())
-                drawablePainterCache.put(key, painter)
-                painter
-            }
-        } ?: ColorPainter(Color.Gray)
-    }
 }
 
 @Composable

@@ -61,8 +61,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.crdroid.gamespace.R
 import com.crdroid.gamespace.data.AppSettings
+import com.android.axion.compose.lifecycle.repeatWhenAttached
 import com.crdroid.gamespace.utils.dp as extDp
-import com.crdroid.gamespace.utils.repeatWhenAttached
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.scopes.ServiceScoped
 import javax.inject.Inject
@@ -245,10 +245,7 @@ class CallListener @Inject constructor(
                         ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
                     )
                     setContent {
-                        MaterialExpressiveTheme(
-                            colorScheme = dynamicDarkColorScheme(context),
-                            motionScheme = MotionScheme.expressive(),
-                        ) {
+                        OverlayTheme {
                             CallOverlay(
                                 callerName = callerName,
                                 onAccept = {
@@ -360,73 +357,35 @@ fun CallOverlay(
         else -> stringResource(R.string.in_game_call_rejecting_in, secondsLeft)
     }
     var isDismissing by remember { mutableStateOf(false) }
-    var btnPressed by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
 
     val scale by animateFloatAsState(
-        targetValue = when {
-            isDismissing -> 0f
-            isVisible -> 1f
-            else -> 0f
-        },
-        animationSpec = tween(250, easing = FastOutSlowInEasing),
-        label = "shrink_scale"
+        targetValue = if (!isDismissing && isVisible) 1f else 0f,
+        animationSpec = motion.defaultSpatialSpec(),
+        label = "shrink_scale",
     )
 
     val fadeAlpha by animateFloatAsState(
         targetValue = if (isDismissing) 0f else 1f,
-        animationSpec = tween(250),
-        label = "fade"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.6f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
-
-    val buttonScale by animateFloatAsState(
-        targetValue = if (btnPressed) 0.85f else 1f,
-        animationSpec = tween(100, easing = LinearOutSlowInEasing),
-        label = "button_press"
+        animationSpec = motion.defaultEffectsSpec(),
+        label = "fade",
     )
 
     var showPhoto by remember { mutableStateOf(false) }
-    var acceptAlpha by remember { mutableStateOf(1f) }
-    var photoAlpha by remember { mutableStateOf(0f) }
+    val photoCrossfade by animateFloatAsState(
+        targetValue = if (showPhoto && callerPhoto != null) 1f else 0f,
+        animationSpec = motion.slowEffectsSpec(),
+        label = "photo_crossfade",
+    )
 
     LaunchedEffect(Unit) {
         isVisible = true
-        while (isVisible) {
-            showPhoto = false
-            acceptAlpha = 1f
-            photoAlpha = 0f
-            delay(1500)
-
-            animate(
-                initialValue = 1f,
-                targetValue = 0f,
-                animationSpec = tween(500)
-            ) { value, _ -> acceptAlpha = value }
-            showPhoto = true
-
-            animate(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = tween(500)
-            ) { value, _ -> photoAlpha = value }
-
-            delay(1500)
-
-            animate(
-                initialValue = 1f,
-                targetValue = 0f,
-                animationSpec = tween(500)
-            ) { value, _ -> photoAlpha = value }
+        if (callerPhoto != null) {
+            while (isVisible) {
+                delay(1800)
+                showPhoto = !showPhoto
+            }
         }
     }
 
@@ -445,145 +404,143 @@ fun CallOverlay(
             .graphicsLayer(
                 scaleX = scale,
                 scaleY = scale,
-                alpha = fadeAlpha
+                alpha = fadeAlpha,
             ),
         horizontalArrangement = Arrangement.Absolute.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (alignRight) CallerNameCard(callerName, subtitle, visible = isVisible && !isDismissing, fromRight = true)
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(12.dp)
-                .shadow(8.dp, CircleShape)
+        if (alignRight) {
+            CallerNameCard(callerName, subtitle, visible = isVisible && !isDismissing, fromRight = true)
+        }
+        OverlaySurface(
+            shape = CircleShape,
+            cornerRadius = 40.dp,
         ) {
-            IconButton(
-                onClick = {
-                    btnPressed = true
-                    onReject()
-                    isDismissing = true
-                },
-                modifier = Modifier
-                    .size(56.dp)
-                    .scale(buttonScale)
-                    .clip(CircleShape)
-                    .background(Color(0xFFEF5350))
-                    .countdownRing { if (auto?.answer == false) autoProgress.value else 0f }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(10.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.cd_reject),
-                    tint = Color.White.copy(alpha = pulseAlpha),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .countdownRing { if (auto?.answer == true) autoProgress.value else 0f },
-                contentAlignment = Alignment.Center
-            ) {
-                IconButton(
+                FilledIconButton(
                     onClick = {
-                        btnPressed = true
-                        onAccept()
+                        onReject()
                         isDismissing = true
                     },
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = scheme.error,
+                        contentColor = scheme.onError,
+                    ),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = acceptAlpha }
-                        .scale(buttonScale)
-                        .clip(CircleShape)
-                        .background(Color(0xFF4CAF50))
+                        .size(56.dp)
+                        .countdownRing(scheme.onError) { if (auto?.answer == false) autoProgress.value else 0f },
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_call),
-                        contentDescription = stringResource(R.string.cd_accept),
-                        tint = Color.White.copy(alpha = pulseAlpha),
-                        modifier = Modifier.size(28.dp)
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.cd_reject),
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
-                callerPhoto?.let { photo ->
-                    IconButton(
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .countdownRing(scheme.onPrimary) { if (auto?.answer == true) autoProgress.value else 0f },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FilledIconButton(
                         onClick = {
-                            btnPressed = true
                             onAccept()
                             isDismissing = true
                         },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.primary,
+                            contentColor = scheme.onPrimary,
+                        ),
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer { alpha = photoAlpha }
-                            .scale(buttonScale)
-                            .clip(CircleShape)
+                            .graphicsLayer { alpha = 1f - photoCrossfade },
                     ) {
-                        Image(
-                            bitmap = photo,
-                            contentDescription = stringResource(R.string.cd_caller_photo),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
+                        Icon(
+                            painter = painterResource(R.drawable.ic_call),
+                            contentDescription = stringResource(R.string.cd_accept),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
-                }
-            }
 
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable {
+                    callerPhoto?.let { photo ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = photoCrossfade }
+                                .clip(MaterialShapes.Cookie9Sided.toShape())
+                                .clickable {
+                                    onAccept()
+                                    isDismissing = true
+                                },
+                        ) {
+                            Image(
+                                bitmap = photo,
+                                contentDescription = stringResource(R.string.cd_caller_photo),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+
+                FilledTonalIconButton(
+                    onClick = {
                         isDismissing = true
                         onDismiss()
                     },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_keyboard_arrow_down),
-                    contentDescription = stringResource(R.string.cd_dismiss),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_keyboard_arrow_down),
+                        contentDescription = stringResource(R.string.cd_dismiss),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
-        if (!alignRight) CallerNameCard(callerName, subtitle, visible = isVisible && !isDismissing, fromRight = false)
+        if (!alignRight) {
+            CallerNameCard(callerName, subtitle, visible = isVisible && !isDismissing, fromRight = false)
+        }
     }
 }
 
 @Composable
 private fun CallerNameCard(callerName: String, subtitle: String, visible: Boolean, fromRight: Boolean) {
+    val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         visible = visible,
-        enter = slideInHorizontally(spring(stiffness = Spring.StiffnessLow)) { if (fromRight) it else -it } +
-            fadeIn(),
-        exit = slideOutHorizontally(spring(stiffness = Spring.StiffnessLow)) { if (fromRight) it else -it } +
-            fadeOut(),
+        enter = slideInHorizontally(motion.defaultSpatialSpec()) { if (fromRight) it else -it } +
+            fadeIn(motion.defaultEffectsSpec()),
+        exit = slideOutHorizontally(motion.fastSpatialSpec()) { if (fromRight) it else -it } +
+            fadeOut(motion.fastEffectsSpec()),
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 180.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+        OverlaySurface(
+            shape = CircleShape,
+            cornerRadius = 28.dp,
+            modifier = Modifier.widthIn(max = 196.dp),
         ) {
-            Text(
-                text = callerName,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                Text(
+                    text = callerName,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -591,13 +548,13 @@ private fun CallerNameCard(callerName: String, subtitle: String, visible: Boolea
 private fun remainingMs(auto: AutoHandle): Long =
     (auto.deadline - SystemClock.uptimeMillis()).coerceIn(0L, auto.durationMs)
 
-private fun Modifier.countdownRing(progress: () -> Float): Modifier = drawWithContent {
+private fun Modifier.countdownRing(ringColor: Color, progress: () -> Float): Modifier = drawWithContent {
     drawContent()
     val fraction = progress()
     if (fraction <= 0f) return@drawWithContent
     val stroke = 3.dp.toPx()
     drawArc(
-        color = Color.White,
+        color = ringColor,
         startAngle = -90f,
         sweepAngle = 360f * fraction,
         useCenter = false,

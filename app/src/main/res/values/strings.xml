@@ -262,4 +262,7 @@
     <string name="focus_controls">Focus controls</string>
     <string name="quick_controls">Quick controls</string>
     <string name="heat_status_label">Heat alert at %1$d°C</string>
+    <string name="cd_toggle_nav_rail">Toggle navigation rail</string>
+    <string name="cd_auto_brightness">Toggle auto brightness</string>
+    <string name="crosshair_custom_color">Custom color</string>
  </resources>

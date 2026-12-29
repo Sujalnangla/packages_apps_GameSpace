@@ -13,32 +13,30 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.crdroid.gamespace.gamebar.mapper
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -54,7 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -64,8 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.crdroid.gamespace.R
+import com.crdroid.gamespace.gamebar.OverlaySurface
 import kotlin.math.roundToInt
 
 @Composable
@@ -83,6 +80,8 @@ fun TapPointOverlay(
     var nextId by remember { mutableIntStateOf((mappings.maxOfOrNull { it.id } ?: -1) + 1) }
     var selectedPointId by remember { mutableIntStateOf(-1) }
     val density = LocalDensity.current.density
+    val scheme = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
 
     if (points.isEmpty() && mappings.isNotEmpty() && containerSize != IntSize.Zero) {
         mappings.forEach { m ->
@@ -114,14 +113,24 @@ fun TapPointOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onSizeChanged { containerSize = it }
+            .onSizeChanged { containerSize = it },
     ) {
         points.forEachIndexed { index, point ->
             val isSelected = point.id == selectedPointId
             val pointScale by animateFloatAsState(
                 targetValue = if (isSelected) 1.15f else 1f,
-                animationSpec = tween(150),
-                label = "point_scale"
+                animationSpec = motion.fastSpatialSpec(),
+                label = "point_scale",
+            )
+            val pointBg by animateColorAsState(
+                targetValue = if (isSelected) scheme.primaryContainer else scheme.surfaceContainerHigh.copy(alpha = 0.88f),
+                animationSpec = motion.defaultEffectsSpec(),
+                label = "point_bg",
+            )
+            val pointBorder by animateColorAsState(
+                targetValue = if (isSelected) scheme.primary else scheme.outline,
+                animationSpec = motion.defaultEffectsSpec(),
+                label = "point_border",
             )
 
             Box(
@@ -130,7 +139,7 @@ fun TapPointOverlay(
                     .offset {
                         IntOffset(
                             (point.xPx - POINT_RADIUS_PX * density).roundToInt(),
-                            (point.yPx - POINT_RADIUS_PX * density).roundToInt()
+                            (point.yPx - POINT_RADIUS_PX * density).roundToInt(),
                         )
                     }
                     .size(POINT_SIZE_DP.dp)
@@ -156,25 +165,16 @@ fun TapPointOverlay(
                             onLongPress = {
                                 points.removeAt(index)
                                 if (selectedPointId == point.id) selectedPointId = -1
-                            }
+                            },
                         )
                     }
-                    .background(
-                        color = if (isSelected) Color(0xCC4FC3F7)
-                        else Color(0xCC212121),
-                        shape = CircleShape
-                    )
-                    .border(
-                        width = 2.dp,
-                        color = if (isSelected) Color(0xFF4FC3F7)
-                        else Color(0xFFBDBDBD),
-                        shape = CircleShape
-                    )
+                    .background(color = pointBg, shape = CircleShape)
+                    .border(BorderStroke(2.dp, pointBorder), shape = CircleShape),
             ) {
                 Text(
                     text = if (point.keyCode == 0) "?" else point.label,
-                    color = Color.White,
-                    fontSize = 10.sp,
+                    color = if (isSelected) scheme.onPrimaryContainer else scheme.onSurface,
+                    style = MaterialTheme.typography.labelSmallEmphasized,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                 )
@@ -183,38 +183,52 @@ fun TapPointOverlay(
 
         AnimatedVisibility(
             visible = awaitingKey,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
-            modifier = Modifier.align(Alignment.Center)
+            enter = fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec()),
+            exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec()),
+            modifier = Modifier.align(Alignment.Center),
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .background(
-                        color = Color(0xDD000000),
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                    .padding(horizontal = 32.dp, vertical = 20.dp)
+            OverlaySurface(
+                shape = MaterialTheme.shapes.large,
+                cornerRadius = 16.dp,
             ) {
                 Text(
                     text = stringResource(R.string.mapper_press_button),
-                    color = Color.White,
+                    color = scheme.onSurface,
                     style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 18.dp),
                 )
             }
         }
 
-        Row(
+        HorizontalFloatingToolbar(
+            expanded = true,
+            colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+            floatingActionButton = {
+                FloatingToolbarDefaults.VibrantFloatingActionButton(
+                    onClick = {
+                        if (containerSize.width > 0 && containerSize.height > 0) {
+                            val result = points.map { p ->
+                                TapMapping(
+                                    id = p.id,
+                                    keyCode = p.keyCode,
+                                    xPercent = p.xPx / containerSize.width,
+                                    yPercent = p.yPx / containerSize.height,
+                                    label = p.label,
+                                )
+                            }
+                            onSave(result)
+                        }
+                    },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_check),
+                        contentDescription = stringResource(R.string.save),
+                    )
+                }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 32.dp)
-                .background(
-                    color = Color(0xCC1A1A1A),
-                    shape = RoundedCornerShape(28.dp)
-                )
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(bottom = 32.dp),
         ) {
             FilledIconButton(
                 onClick = {
@@ -225,12 +239,16 @@ fun TapPointOverlay(
                     selectedPointId = id
                     onRequestKeyCapture(id)
                 },
+                shapes = IconButtonDefaults.shapes(),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = scheme.primaryContainer,
+                    contentColor = scheme.onPrimaryContainer,
                 ),
             ) {
-                Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.mapper_add_point))
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.mapper_add_point),
+                )
             }
 
             if (selectedPointId != -1) {
@@ -239,46 +257,31 @@ fun TapPointOverlay(
                         points.removeAll { it.id == selectedPointId }
                         selectedPointId = -1
                     },
+                    shapes = IconButtonDefaults.shapes(),
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        containerColor = scheme.errorContainer,
+                        contentColor = scheme.onErrorContainer,
                     ),
                 ) {
-                    Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.mapper_delete_point))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = stringResource(R.string.mapper_delete_point),
+                    )
                 }
             }
 
             FilledIconButton(
                 onClick = onCancel,
+                shapes = IconButtonDefaults.shapes(),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = scheme.surfaceContainerHighest,
+                    contentColor = scheme.onSurfaceVariant,
                 ),
             ) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
-            }
-
-            FilledIconButton(
-                onClick = {
-                    if (containerSize.width > 0 && containerSize.height > 0) {
-                        val result = points.map { p ->
-                            TapMapping(
-                                id = p.id,
-                                keyCode = p.keyCode,
-                                xPercent = p.xPx / containerSize.width,
-                                yPercent = p.yPx / containerSize.height,
-                                label = p.label,
-                            )
-                        }
-                        onSave(result)
-                    }
-                },
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.save))
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.cancel),
+                )
             }
         }
     }
